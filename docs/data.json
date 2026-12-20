@@ -1,1 +1,33 @@
-{"updated_at": "test", "rows": []}
+      - name: Vygenerovat docs/data.json z CSV
+        run: |
+          python - <<'EOF'
+          import json
+          from datetime import datetime, timezone
+          from pathlib import Path
+          import pandas as pd
+
+          files = sorted(Path("data_logs").glob("trade_orders_*.csv"))
+          rows = []
+          source_name = ""
+
+          if files:
+              latest = files[-1]
+              source_name = latest.name
+              df = pd.read_csv(latest).tail(50)
+              for _, r in df.iterrows():
+                  rows.append({
+                      "symbol": str(r.get("Aktivum", r.get("Symbol", r.get("Pair", "")))),
+                      "side": str(r.get("Datum_dat", r.get("Side", ""))),
+                      "sl": str(r.get("Stari_dni", r.get("Dist_SL_pct", ""))),
+                      "tp": str(r.get("Cena", r.get("Dist_TP_pct", ""))),
+                      "status": str(r.get("Cerstva_data", r.get("Max_ztrata_R", ""))),
+                  })
+
+          out = Path("docs/data.json")
+          out.parent.mkdir(parents=True, exist_ok=True)
+          out.write_text(json.dumps({
+              "updated_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+              "source_file": source_name,
+              "rows": rows,
+          }, ensure_ascii=False, indent=2), encoding="utf-8")
+          EOF
