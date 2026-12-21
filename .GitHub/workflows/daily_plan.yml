@@ -51,14 +51,14 @@ jobs:
               latest = files[-1]
               source_name = latest.name
               if latest.stat().st_size > 0:
-                  df = pd.read_csv(latest).fillna("").tail(50)
+                  df = pd.read_csv(latest, sep=None, engine="python").fillna("").tail(50)
                   for _, r in df.iterrows():
                       rows.append({
                           "symbol": str(r.get("Aktivum") or r.get("Symbol") or r.get("Pair") or ""),
                           "side": str(r.get("Datum_dat") or r.get("Side") or ""),
-                          "sl": str(r.get("Stari_dni") or r.get("Dist_SL_pct") or ""),
-                          "tp": str(r.get("Cena") or r.get("Dist_TP_pct") or ""),
-                          "status": str(r.get("Cerstva_data") or r.get("Max_ztrata_R") or ""),
+                          "sl": str(r.get("SL_short") or r.get("Stari_dni") or r.get("Dist_SL_pct") or ""),
+                          "tp": str(r.get("SL_long") or r.get("Cena") or r.get("Dist_TP_pct") or ""),
+                          "status": str(r.get("Kos") or r.get("Cerstva_data") or r.get("Max_ztrata_R") or ""),
                       })
 
           payload = {
