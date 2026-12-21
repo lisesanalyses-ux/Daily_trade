@@ -93,6 +93,16 @@
       .replace(/&/g, '&amp;').replace(/</g, '&lt;')
       .replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 
+    const isEmpty = (v) => v === null || v === undefined || String(v).trim() === '';
+
+    const fmtVal = (v) => (isEmpty(v) ? '—' : esc(v));
+
+    const fmtRr = (v) => {
+      if (isEmpty(v)) return '—';
+      const n = Number(v);
+      return Number.isFinite(n) ? n.toFixed(2) : esc(v);
+    };
+
     function filtered() {
       if (filterMode === 'opp') return allSignals.filter(s => s.opportunity);
       if (filterMode === 'val') return allSignals.filter(s => s.undervalued);
@@ -122,13 +132,13 @@
             </div>
           </div>
           <div class="meta-grid">
-            <div><strong>Vstup:</strong> ${esc(s.entry_zone)}</div>
-            <div><strong>SL:</strong> ${esc(s.stop_loss || '—')}</div>
-            <div><strong>TP:</strong> ${esc(s.take_profit || '—')}</div>
-            <div><strong>R:R / Skóre:</strong> ${esc(s.rr || '—')} / ${esc(s.score)}</div>
+            <div><strong>Vstup:</strong> ${fmtVal(s.entry_zone)}</div>
+            <div><strong>SL:</strong> ${fmtVal(s.stop_loss)}</div>
+            <div><strong>TP:</strong> ${fmtVal(s.take_profit)}</div>
+            <div><strong>R:R / Skóre:</strong> ${fmtRr(s.rr)} / ${fmtVal(s.score)}</div>
           </div>
           <div style="margin-top:8px; font-size:0.84rem; color:#cbd5e1;">
-            <strong>Kdy:</strong> ${esc(s.entry_timing)}
+            <strong>Kdy:</strong> ${fmtVal(s.entry_timing)}
           </div>
           <div style="margin-top:4px; font-size:0.8rem; color:#94a3b8;">${esc(s.reason)}</div>
         </div>
@@ -147,16 +157,16 @@
               <tr>
                 <td><strong>${esc(s.symbol)}</strong></td>
                 <td>${esc(s.action)}</td>
-                <td>${esc(s.quality || '—')}</td>
-                <td>${esc(s.entry_zone)}</td>
-                <td>${esc(s.entry_timing)}</td>
-                <td>${esc(s.stop_loss || '—')}</td>
-                <td>${esc(s.take_profit || '—')}</td>
-                <td>${esc(s.rr || '—')}</td>
-                <td>${esc(s.pe || '—')}</td>
-                <td>${esc(s.pb || '—')}</td>
-                <td>${esc(s.discount_pct || '—')}</td>
-                <td>${esc(s.score)}</td>
+                <td>${fmtVal(s.quality)}</td>
+                <td>${fmtVal(s.entry_zone)}</td>
+                <td>${fmtVal(s.entry_timing)}</td>
+                <td>${fmtVal(s.stop_loss)}</td>
+                <td>${fmtVal(s.take_profit)}</td>
+                <td>${fmtRr(s.rr)}</td>
+                <td>${fmtVal(s.pe)}</td>
+                <td>${fmtVal(s.pb)}</td>
+                <td>${fmtVal(s.discount_pct)}</td>
+                <td>${fmtVal(s.score)}</td>
               </tr>
             `).join('')}
           </tbody>
