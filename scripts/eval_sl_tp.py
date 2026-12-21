@@ -4,6 +4,8 @@ from pathlib import Path
 import re
 import pandas as pd
 
+MIN_RR_FOR_OPPORTUNITY = 1.5
+
 
 def _read_table(path: Path) -> pd.DataFrame:
     return pd.read_csv(path, sep=None, engine="python")
@@ -164,21 +166,32 @@ def _build_signal(row: pd.Series, now_iso: str, source_name: str) -> dict:
         score += 15
     if is_undervalued:
         score += 20
-    if rr is not None and rr >= 1.5:
+    if rr is not None and rr >= MIN_RR_FOR_OPPORTUNITY:
         score += 15
     elif rr is not None and rr >= 1.0:
         score += 8
 
+    has_good_rr = rr is not None and rr >= MIN_RR_FOR_OPPORTUNITY
+    opportunity = bool(fresh and score >= 65 and has_good_rr)
+
     low_str = _fmt_price(entry_low, price)
     high_str = _fmt_price(entry_high, price)
 
-    if score >= 65 and fresh:
-        quality = "KVALITNÍ SETUP" if (rr is not None and rr >= 1.5) else "AKTIVNÍ SIGNÁL"
+    if opportunity:
+        quality = "KVALITNÍ SETUP"
         action = f"VSTUP {side}"
         entry_timing = (
             f"Dnes / nejbližší seance v pásmu {low_str}–{high_str}"
             if entry_low is not None
             else "Dnes po openu"
+        )
+    elif fresh and score >= 65 and side in ("LONG", "SHORT"):
+        quality = "SLABŠÍ R:R"
+        action = f"SLEDOVAT ({side})"
+        entry_timing = (
+            f"Čekat na lepší R:R (>= {MIN_RR_FOR_OPPORTUNITY:.1f}) blízko {low_str}"
+            if entry_low is not None
+            else "Čekat na lepší R:R"
         )
     elif score >= 40:
         quality = "SLEDOVAT"
@@ -201,6 +214,8 @@ def _build_signal(row: pd.Series, now_iso: str, source_name: str) -> dict:
     reasons.extend(undervalued_reasons)
     if rr is not None:
         reasons.append(f"R:R {rr:.2f}")
+    if fresh and score >= 65 and not has_good_rr:
+        reasons.append(f"pod limitem R:R {MIN_RR_FOR_OPPORTUNITY:.1f}")
 
     dec = _decimals_for_price(price)
     entry_zone = (
@@ -218,7 +233,7 @@ def _build_signal(row: pd.Series, now_iso: str, source_name: str) -> dict:
         "action": action,
         "quality": quality,
         "score": score,
-        "opportunity": score >= 65,
+        "opportunity": opportunity,
         "undervalued": is_undervalued,
         "fresh": fresh,
         "price": round(price, dec) if price is not None else "",
