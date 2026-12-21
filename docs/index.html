@@ -49,31 +49,41 @@
   </div>
 
   <script>
+    const esc = (v) => String(v ?? '')
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;');
+
     fetch(`./data.json?t=${Date.now()}`)
       .then(r => {
         if (!r.ok) throw new Error(`HTTP ${r.status}`);
         return r.json();
       })
       .then(data => {
+        const src = data.source_file ? ` | Zdroj: ${data.source_file}` : '';
         document.getElementById('meta').textContent =
-          `Aktualizováno: ${data.updated_at || 'neznámo'}`;
-        const rows = (data.rows || []).map(row => `
+          `Aktualizováno: ${data.updated_at || 'neznámo'}${src}`;
+
+        const list = Array.isArray(data.rows) ? data.rows : [];
+        const rows = list.map(row => `
           <tr>
-            <td>${row.symbol ?? ''}</td>
-            <td>${row.side ?? ''}</td>
-            <td>${row.sl ?? ''}</td>
-            <td>${row.tp ?? ''}</td>
-            <td>${row.status ?? ''}</td>
+            <td>${esc(row.symbol)}</td>
+            <td>${esc(row.side)}</td>
+            <td>${esc(row.sl)}</td>
+            <td>${esc(row.tp)}</td>
+            <td>${esc(row.status)}</td>
           </tr>
         `).join('');
+
         document.getElementById('content').innerHTML = rows
-          ? `<table><thead><tr><th>Symbol</th><th>Směr</th><th>SL</th><th>TP</th><th>Stav</th></tr></thead><tbody>${rows}</tbody></table>`
+          ? `<table><thead><tr><th>Aktivum</th><th>Datum</th><th>Stáří dní</th><th>Cena</th><th>Čerstvá data</th></tr></thead><tbody>${rows}</tbody></table>`
           : '<p>Zatím nejsou k dispozici žádné řádky.</p>';
       })
       .catch(err => {
         document.getElementById('meta').textContent = 'Data zatím nejsou vygenerovaná.';
         document.getElementById('content').innerHTML =
-          `<p>Soubor <code>docs/data.json</code> se nepodařilo načíst (${err.message}).</p>`;
+          `<p>Soubor <code>docs/data.json</code> se nepodařilo načíst (${esc(err.message)}).</p>`;
       });
   </script>
 </body>
