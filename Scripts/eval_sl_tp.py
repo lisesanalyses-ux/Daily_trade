@@ -56,9 +56,10 @@ def _build_signal(row: pd.Series, now_iso: str, source_name: str) -> dict:
     price = _to_float(_pick_val(row, ["Cena", "Price", "Close", "Last"]))
     sl_long = _to_float(_pick_val(row, ["SL_long", "SL_Long", "SL", "Stop_Loss"]))
     sl_short = _to_float(_pick_val(row, ["SL_short", "SL_Short", "TP", "Target"]))
-    dist_sl = _to_float(_pick_val(row, ["Dist_SL_pct", "SL_pct"]))
+    dist_sl = _to_float(_pick_val(row, ["Dist_SL_pct", "SL_pct", "Stop_pct"]))
     dist_tp = _to_float(_pick_val(row, ["Dist_TP_pct", "TP_pct"]))
     max_r = _to_float(_pick_val(row, ["Max_ztrata_R", "R_multiple", "Score"]))
+    rsi = _to_float(_pick_val(row, ["RSI14", "RSI"]))
 
     pe = _to_float(_pick_val(row, ["PE", "P_E", "PERatio"]))
     pb = _to_float(_pick_val(row, ["PB", "P_B", "PBRatio"]))
@@ -143,6 +144,8 @@ def _build_signal(row: pd.Series, now_iso: str, source_name: str) -> dict:
     reasons = ["čerstvá data" if fresh else "starší/nejistá data"]
     if regime:
         reasons.append(f"režim {regime}")
+    if rsi is not None:
+        reasons.append(f"RSI14 {rsi:.1f}")
     reasons.extend(undervalued_reasons)
     if rr is not None:
         reasons.append(f"R:R {rr}")
@@ -164,6 +167,9 @@ def _build_signal(row: pd.Series, now_iso: str, source_name: str) -> dict:
         "stop_loss": round(sl_val, 4) if sl_val is not None else "",
         "take_profit": round(tp_val, 4) if tp_val is not None else "",
         "rr": rr if rr is not None else "",
+        "pe": pe if pe is not None else "",
+        "pb": pb if pb is not None else "",
+        "discount_pct": discount_pct if discount_pct is not None else "",
         "status": regime,
         "max_r": max_r if max_r is not None else "",
         "reason": ", ".join(reasons),
@@ -211,6 +217,9 @@ def evaluate_sl_tp(
             "stop_loss": s["stop_loss"],
             "take_profit": s["take_profit"],
             "rr": s["rr"],
+            "pe": s["pe"],
+            "pb": s["pb"],
+            "discount_pct": s["discount_pct"],
             "reason": s["reason"],
         }
         for s in signals
