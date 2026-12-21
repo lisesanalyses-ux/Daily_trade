@@ -43,15 +43,26 @@ jobs:
           from pathlib import Path
           import pandas as pd
 
-          files = sorted(Path("data_logs").glob("trade_orders_*.csv"))
+          data_dir = Path("data_logs")
+          print("PWD:", Path.cwd())
+          print("data_logs exists:", data_dir.exists())
+          if data_dir.exists():
+              print("files in data_logs:", sorted(p.name for p in data_dir.iterdir()))
+
+          files = sorted(data_dir.glob("trade_orders_*.csv"))
+          if not files and data_dir.exists():
+              files = [p for p in sorted(data_dir.glob("*.csv")) if p.name != "sl_tp_eval.csv"]
+
           rows = []
           source_name = ""
 
           if files:
               latest = files[-1]
               source_name = latest.name
+              print("Using file:", latest, "size:", latest.stat().st_size)
               if latest.stat().st_size > 0:
                   df = pd.read_csv(latest, sep=None, engine="python").fillna("").tail(50)
+                  print("Columns:", list(df.columns), "Rows count:", len(df))
                   for _, r in df.iterrows():
                       rows.append({
                           "symbol": str(r.get("Aktivum") or r.get("Symbol") or r.get("Pair") or ""),
