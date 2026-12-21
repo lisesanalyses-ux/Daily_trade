@@ -13,7 +13,7 @@ def _to_float(val) -> float | None:
     if val is None:
         return None
     s = str(val).strip().replace("\u00a0", "").replace(" ", "")
-    if not s or s.lower() in ("nan", "none", "null", "-", "—"):
+    if not s or s.lower() in ("nan", "none", "null", "-", "—", ""):
         return None
     s = s.replace("%", "")
     if "," in s and "." in s:
@@ -44,6 +44,24 @@ def _is_fresh(val: str) -> bool:
         return True
     num = _to_float(v)
     return num is not None and num <= 2
+
+
+def _decimals_for_price(price: float | None) -> int:
+    if price is None:
+        return 2
+    abs_p = abs(price)
+    if abs_p < 10:
+        return 4
+    if abs_p < 100:
+        return 3
+    return 2
+
+
+def _fmt_price(val: float | None, ref_price: float | None = None) -> str:
+    if val is None:
+        return "—"
+    dec = _decimals_for_price(ref_price if ref_price is not None else val)
+    return f"{val:.{dec}f}"
 
 
 def _build_signal(row: pd.Series, now_iso: str, source_name: str) -> dict:
@@ -123,21 +141,27 @@ def _build_signal(row: pd.Series, now_iso: str, source_name: str) -> dict:
     elif rr is not None and rr >= 1.0:
         score += 8
 
+    low_str = _fmt_price(entry_low, price)
+    high_str = _fmt_price(entry_high, price)
+
     if score >= 65 and fresh:
+        quality = "KVALITNÍ SETUP" if (rr is not None and rr >= 1.5) else "AKTIVNÍ SIGNÁL"
         action = f"VSTUP {side}"
         entry_timing = (
-            f"Dnes / nejbližší seance v pásmu {entry_low:.2f}–{entry_high:.2f}"
+            f"Dnes / nejbližší seance v pásmu {low_str}–{high_str}"
             if entry_low is not None
             else "Dnes po openu"
         )
     elif score >= 40:
+        quality = "SLEDOVAT"
         action = f"SLEDOVAT ({side})"
         entry_timing = (
-            f"Limitní pullback blízko {entry_low:.2f}"
+            f"Limitní pullback blízko {low_str}"
             if entry_low is not None
             else "Čekat na uzavření svíčky"
         )
     else:
+        quality = "FILTR"
         action = "FILTR / NEOBCHODOVAT"
         entry_timing = "Vynechat (nečerstvá data nebo makro filtr)"
 
@@ -150,6 +174,13 @@ def _build_signal(row: pd.Series, now_iso: str, source_name: str) -> dict:
     if rr is not None:
         reasons.append(f"R:R {rr}")
 
+    dec = _decimals_for_price(price)
+    entry_zone = (
+        f"{entry_low:.{dec}f} – {entry_high:.{dec}f}"
+        if entry_low is not None and entry_high is not None
+        else "—"
+    )
+
     return {
         "symbol": symbol,
         "date": date_val,
@@ -157,15 +188,16 @@ def _build_signal(row: pd.Series, now_iso: str, source_name: str) -> dict:
         "source_file": source_name,
         "side": side,
         "action": action,
+        "quality": quality,
         "score": score,
         "opportunity": score >= 65,
         "undervalued": is_undervalued,
         "fresh": fresh,
-        "price": round(price, 4) if price is not None else "",
-        "entry_zone": f"{entry_low:.4f} – {entry_high:.4f}" if entry_low is not None else "—",
+        "price": round(price, dec) if price is not None else "",
+        "entry_zone": entry_zone,
         "entry_timing": entry_timing,
-        "stop_loss": round(sl_val, 4) if sl_val is not None else "",
-        "take_profit": round(tp_val, 4) if tp_val is not None else "",
+        "stop_loss": round(sl_val, dec) if sl_val is not None else "",
+        "take_profit": round(tp_val, dec) if tp_val is not None else "",
         "rr": rr if rr is not None else "",
         "pe": pe if pe is not None else "",
         "pb": pb if pb is not None else "",
@@ -189,8 +221,10 @@ def evaluate_sl_tp(
 
     latest = snapshots[-1]
     df = _read_table(latest).fillna("")
-    now_iso = datetime.now(timezone.utc).isoformat(timespec="seconds")
+    if df.empty:
+        raise ValueError(f"Soubor {latest} neobsahuje žádné datové řádky.")
 
+    now_iso = datetime.now(timezone.utc).isoformat(timespec="seconds")
     signals = [_build_signal(r, now_iso, latest.name) for _, r in df.tail(50).iterrows()]
     signals.sort(key=lambda s: (s["opportunity"], s["score"]), reverse=True)
 
@@ -211,6 +245,7 @@ def evaluate_sl_tp(
             "opportunity": s["opportunity"],
             "undervalued": s["undervalued"],
             "action": s["action"],
+            "quality": s["quality"],
             "score": s["score"],
             "entry_zone": s["entry_zone"],
             "entry_timing": s["entry_timing"],
