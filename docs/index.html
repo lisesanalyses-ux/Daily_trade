@@ -10,51 +10,45 @@
       background: #0f172a;
       color: #f1f5f9;
       margin: 0;
-      padding: 24px;
-      line-height: 1.5;
+      padding: 20px;
+      line-height: 1.45;
     }
-    .container { max-width: 1080px; margin: 0 auto; }
-    h1 { margin: 0 0 8px; color: #38bdf8; }
-    .kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 12px; margin-top: 16px; }
+    .container { max-width: 1140px; margin: 0 auto; }
+    h1 { margin: 0 0 6px; color: #38bdf8; }
+    .kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 12px; margin-top: 14px; }
     .card {
       background: #1e293b;
       border: 1px solid #334155;
       border-radius: 10px;
-      padding: 16px 20px;
-      margin-top: 16px;
+      padding: 14px 18px;
+      margin-top: 14px;
     }
-    .kpi-value { font-size: 1.6rem; font-weight: 700; color: #f8fafc; }
-    .kpi-label { font-size: 0.85rem; color: #94a3b8; }
-    .toolbar { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 12px; }
-    button {
+    .kpi-value { font-size: 1.5rem; font-weight: 700; color: #f8fafc; }
+    .kpi-label { font-size: 0.82rem; color: #94a3b8; }
+    .signals-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(290px, 1fr)); gap: 12px; margin-top: 12px; }
+    .signal-card {
       background: #0f172a;
-      color: #e2e8f0;
-      border: 1px solid #475569;
+      border: 1px solid #334155;
+      border-left: 4px solid #64748b;
       border-radius: 8px;
-      padding: 6px 12px;
-      cursor: pointer;
+      padding: 12px 14px;
+    }
+    .signal-card.opp { border-left-color: #22c55e; }
+    .signal-top { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+    .badge { display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: 0.75rem; font-weight: 600; }
+    .badge-buy { background: #16a34a; color: #fff; }
+    .badge-val { background: #0284c7; color: #fff; }
+    .badge-wait { background: #334155; color: #cbd5e1; }
+    .meta-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-top: 8px; font-size: 0.88rem; }
+    .toolbar { display: flex; gap: 8px; flex-wrap: wrap; }
+    button {
+      background: #0f172a; color: #e2e8f0; border: 1px solid #475569;
+      border-radius: 8px; padding: 6px 12px; cursor: pointer;
     }
     button.active { background: #0284c7; border-color: #38bdf8; color: #fff; }
-    table { width: 100%; border-collapse: collapse; margin-top: 12px; }
+    table { width: 100%; border-collapse: collapse; margin-top: 12px; font-size: 0.9rem; }
     th, td { border-bottom: 1px solid #334155; padding: 8px 10px; text-align: left; }
-    th { color: #94a3b8; font-size: 0.85rem; }
-    .badge-opp {
-      display: inline-block;
-      background: #16a34a;
-      color: #fff;
-      font-size: 0.78rem;
-      font-weight: 600;
-      padding: 2px 8px;
-      border-radius: 999px;
-    }
-    .badge-filter {
-      display: inline-block;
-      background: #334155;
-      color: #cbd5e1;
-      font-size: 0.78rem;
-      padding: 2px 8px;
-      border-radius: 999px;
-    }
+    th { color: #94a3b8; font-size: 0.82rem; }
   </style>
 </head>
 <body>
@@ -63,97 +57,126 @@
     <div id="meta">Načítám data…</div>
 
     <div class="kpis">
-      <div class="card"><div class="kpi-label">Aktivní příležitosti</div><div class="kpi-value" id="kpi-opp">0</div></div>
-      <div class="card"><div class="kpi-label">Celkem řádků</div><div class="kpi-value" id="kpi-total">0</div></div>
-      <div class="card"><div class="kpi-label">Zdrojový log</div><div class="kpi-value" id="kpi-src" style="font-size:1rem;">—</div></div>
+      <div class="card"><div class="kpi-label">Aktivní signály</div><div class="kpi-value" id="kpi-opp">0</div></div>
+      <div class="card"><div class="kpi-label">Podhodnocené (heuristika)</div><div class="kpi-value" id="kpi-val">0</div></div>
+      <div class="card"><div class="kpi-label">Celkem položek</div><div class="kpi-value" id="kpi-total">0</div></div>
+      <div class="card"><div class="kpi-label">Zdrojový log</div><div class="kpi-value" id="kpi-src" style="font-size:0.95rem;">—</div></div>
     </div>
 
     <div class="card">
-      <div class="toolbar">
-        <button id="btn-all" class="active" type="button">Vše</button>
-        <button id="btn-opp" type="button">Jen příležitosti</button>
+      <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px;">
+        <h2 style="margin:0;">Obchodní tipy &amp; signály</h2>
+        <div class="toolbar">
+          <button id="f-all" class="active" type="button">Vše</button>
+          <button id="f-opp" type="button">Jen signály</button>
+          <button id="f-val" type="button">Podhodnocené</button>
+        </div>
       </div>
-      <div id="content"></div>
+      <div id="signals" class="signals-grid"></div>
+    </div>
+
+    <div class="card">
+      <h2 style="margin:0 0 8px;">Přehledová tabulka</h2>
+      <div id="table-wrap"></div>
     </div>
   </div>
 
   <script>
-    let allRows = [];
-    let onlyOpportunities = false;
+    let allSignals = [];
+    let filterMode = 'all';
 
     const esc = (v) => String(v ?? '')
-      .replace(/&/g, '&amp;')
-      .replace(/</g, '&lt;')
-      .replace(/>/g, '&gt;')
-      .replace(/"/g, '&quot;');
+      .replace(/&/g, '&amp;').replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+
+    function filtered() {
+      if (filterMode === 'opp') return allSignals.filter(s => s.opportunity);
+      if (filterMode === 'val') return allSignals.filter(s => s.undervalued);
+      return allSignals;
+    }
 
     function render() {
-      const list = onlyOpportunities ? allRows.filter(r => r.opportunity) : allRows;
-      document.getElementById('kpi-opp').textContent =
-        String(allRows.filter(r => r.opportunity).length);
-      document.getElementById('kpi-total').textContent = String(allRows.length);
+      const list = filtered();
+      document.getElementById('kpi-opp').textContent = String(allSignals.filter(s => s.opportunity).length);
+      document.getElementById('kpi-val').textContent = String(allSignals.filter(s => s.undervalued).length);
+      document.getElementById('kpi-total').textContent = String(allSignals.length);
 
       if (!list.length) {
-        document.getElementById('content').innerHTML = '<p>Žádné řádky k zobrazení.</p>';
+        document.getElementById('signals').innerHTML = '<p>Žádné signály pro zvolený filtr.</p>';
+        document.getElementById('table-wrap').innerHTML = '';
         return;
       }
 
-      const body = list.map(r => `
-        <tr>
-          <td><strong>${esc(r.symbol)}</strong></td>
-          <td>${esc(r.date)}</td>
-          <td>${esc(r.price)}</td>
-          <td>${esc(r.sl_long)}</td>
-          <td>${esc(r.sl_short)}</td>
-          <td>${esc(r.status)}</td>
-          <td>${r.opportunity
-            ? '<span class="badge-opp">PŘÍLEŽITOST</span>'
-            : '<span class="badge-filter">FILTR / ČEKAT</span>'}</td>
-        </tr>
+      document.getElementById('signals').innerHTML = list.slice(0, 12).map(s => `
+        <div class="signal-card ${s.opportunity ? 'opp' : ''}">
+          <div class="signal-top">
+            <strong>${esc(s.symbol)}</strong>
+            <div>
+              <span class="badge ${s.opportunity ? 'badge-buy' : 'badge-wait'}">${esc(s.action)}</span>
+              ${s.undervalued ? '<span class="badge badge-val">VALUE</span>' : ''}
+            </div>
+          </div>
+          <div class="meta-grid">
+            <div><strong>Vstup:</strong> ${esc(s.entry_zone)}</div>
+            <div><strong>SL:</strong> ${esc(s.stop_loss || '—')}</div>
+            <div><strong>TP:</strong> ${esc(s.take_profit || '—')}</div>
+            <div><strong>R:R / Skóre:</strong> ${esc(s.rr || '—')} / ${esc(s.score)}</div>
+          </div>
+          <div style="margin-top:8px; font-size:0.84rem; color:#cbd5e1;">
+            <strong>Kdy:</strong> ${esc(s.entry_timing)}
+          </div>
+          <div style="margin-top:4px; font-size:0.8rem; color:#94a3b8;">${esc(s.reason)}</div>
+        </div>
       `).join('');
 
-      document.getElementById('content').innerHTML = `
+      document.getElementById('table-wrap').innerHTML = `
         <table>
           <thead>
             <tr>
-              <th>Aktivum</th><th>Datum</th><th>Cena</th>
-              <th>SL long</th><th>SL short</th><th>Režim</th><th>Signál</th>
+              <th>Aktivum</th><th>Signál</th><th>Vstupní zóna</th><th>Kdy vstoupit</th>
+              <th>SL</th><th>TP</th><th>R:R</th><th>Skóre</th>
             </tr>
           </thead>
-          <tbody>${body}</tbody>
+          <tbody>
+            ${list.map(s => `
+              <tr>
+                <td><strong>${esc(s.symbol)}</strong></td>
+                <td>${esc(s.action)}</td>
+                <td>${esc(s.entry_zone)}</td>
+                <td>${esc(s.entry_timing)}</td>
+                <td>${esc(s.stop_loss || '—')}</td>
+                <td>${esc(s.take_profit || '—')}</td>
+                <td>${esc(s.rr || '—')}</td>
+                <td>${esc(s.score)}</td>
+              </tr>
+            `).join('')}
+          </tbody>
         </table>
       `;
     }
 
-    document.getElementById('btn-all').addEventListener('click', () => {
-      onlyOpportunities = false;
-      document.getElementById('btn-all').classList.add('active');
-      document.getElementById('btn-opp').classList.remove('active');
+    function setFilter(mode, id) {
+      filterMode = mode;
+      document.querySelectorAll('.toolbar button').forEach(b => b.classList.remove('active'));
+      document.getElementById(id).classList.add('active');
       render();
-    });
+    }
 
-    document.getElementById('btn-opp').addEventListener('click', () => {
-      onlyOpportunities = true;
-      document.getElementById('btn-opp').classList.add('active');
-      document.getElementById('btn-all').classList.remove('active');
-      render();
-    });
+    document.getElementById('f-all').addEventListener('click', () => setFilter('all', 'f-all'));
+    document.getElementById('f-opp').addEventListener('click', () => setFilter('opp', 'f-opp'));
+    document.getElementById('f-val').addEventListener('click', () => setFilter('val', 'f-val'));
 
     fetch(`./data.json?t=${Date.now()}`)
-      .then(r => {
-        if (!r.ok) throw new Error(`HTTP ${r.status}`);
-        return r.json();
-      })
+      .then(r => { if (!r.ok) throw new Error(`HTTP ${r.status}`); return r.json(); })
       .then(data => {
-        allRows = Array.isArray(data.rows) ? data.rows : [];
-        document.getElementById('meta').textContent =
-          `Aktualizováno: ${data.updated_at || 'neznámo'}`;
+        allSignals = Array.isArray(data.signals) ? data.signals : (Array.isArray(data.rows) ? data.rows : []);
+        document.getElementById('meta').textContent = `Aktualizováno: ${data.updated_at || 'neznámo'}`;
         document.getElementById('kpi-src').textContent = data.source_file || '—';
         render();
       })
       .catch(err => {
         document.getElementById('meta').textContent = 'Data zatím nejsou vygenerovaná.';
-        document.getElementById('content').innerHTML =
+        document.getElementById('signals').innerHTML =
           `<p>Nepodařilo se načíst <code>docs/data.json</code> (${esc(err.message)}).</p>`;
       });
   </script>
