@@ -13,8 +13,9 @@
       padding: 24px;
       line-height: 1.5;
     }
-    .container { max-width: 960px; margin: 0 auto; }
-    h1 { margin-top: 0; color: #38bdf8; }
+    .container { max-width: 1080px; margin: 0 auto; }
+    h1 { margin: 0 0 8px; color: #38bdf8; }
+    .kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 12px; margin-top: 16px; }
     .card {
       background: #1e293b;
       border: 1px solid #334155;
@@ -22,38 +23,121 @@
       padding: 16px 20px;
       margin-top: 16px;
     }
-    .status {
-      display: inline-block;
-      background: #16a34a;
-      color: #fff;
-      font-size: 0.85rem;
-      font-weight: 600;
-      padding: 4px 10px;
-      border-radius: 999px;
+    .kpi-value { font-size: 1.6rem; font-weight: 700; color: #f8fafc; }
+    .kpi-label { font-size: 0.85rem; color: #94a3b8; }
+    .toolbar { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 12px; }
+    button {
+      background: #0f172a;
+      color: #e2e8f0;
+      border: 1px solid #475569;
+      border-radius: 8px;
+      padding: 6px 12px;
+      cursor: pointer;
     }
+    button.active { background: #0284c7; border-color: #38bdf8; color: #fff; }
     table { width: 100%; border-collapse: collapse; margin-top: 12px; }
     th, td { border-bottom: 1px solid #334155; padding: 8px 10px; text-align: left; }
     th { color: #94a3b8; font-size: 0.85rem; }
+    .badge-opp {
+      display: inline-block;
+      background: #16a34a;
+      color: #fff;
+      font-size: 0.78rem;
+      font-weight: 600;
+      padding: 2px 8px;
+      border-radius: 999px;
+    }
+    .badge-filter {
+      display: inline-block;
+      background: #334155;
+      color: #cbd5e1;
+      font-size: 0.78rem;
+      padding: 2px 8px;
+      border-radius: 999px;
+    }
   </style>
 </head>
 <body>
   <div class="container">
     <h1>Trade Plan Dashboard</h1>
-    <span class="status">GitHub Pages běží</span>
+    <div id="meta">Načítám data…</div>
+
+    <div class="kpis">
+      <div class="card"><div class="kpi-label">Aktivní příležitosti</div><div class="kpi-value" id="kpi-opp">0</div></div>
+      <div class="card"><div class="kpi-label">Celkem řádků</div><div class="kpi-value" id="kpi-total">0</div></div>
+      <div class="card"><div class="kpi-label">Zdrojový log</div><div class="kpi-value" id="kpi-src" style="font-size:1rem;">—</div></div>
+    </div>
 
     <div class="card">
-      <h2>Snapshoty &amp; SL/TP</h2>
-      <div id="meta">Načítám data…</div>
+      <div class="toolbar">
+        <button id="btn-all" class="active" type="button">Vše</button>
+        <button id="btn-opp" type="button">Jen příležitosti</button>
+      </div>
       <div id="content"></div>
     </div>
   </div>
 
   <script>
+    let allRows = [];
+    let onlyOpportunities = false;
+
     const esc = (v) => String(v ?? '')
       .replace(/&/g, '&amp;')
       .replace(/</g, '&lt;')
       .replace(/>/g, '&gt;')
       .replace(/"/g, '&quot;');
+
+    function render() {
+      const list = onlyOpportunities ? allRows.filter(r => r.opportunity) : allRows;
+      document.getElementById('kpi-opp').textContent =
+        String(allRows.filter(r => r.opportunity).length);
+      document.getElementById('kpi-total').textContent = String(allRows.length);
+
+      if (!list.length) {
+        document.getElementById('content').innerHTML = '<p>Žádné řádky k zobrazení.</p>';
+        return;
+      }
+
+      const body = list.map(r => `
+        <tr>
+          <td><strong>${esc(r.symbol)}</strong></td>
+          <td>${esc(r.date)}</td>
+          <td>${esc(r.price)}</td>
+          <td>${esc(r.sl_long)}</td>
+          <td>${esc(r.sl_short)}</td>
+          <td>${esc(r.status)}</td>
+          <td>${r.opportunity
+            ? '<span class="badge-opp">PŘÍLEŽITOST</span>'
+            : '<span class="badge-filter">FILTR / ČEKAT</span>'}</td>
+        </tr>
+      `).join('');
+
+      document.getElementById('content').innerHTML = `
+        <table>
+          <thead>
+            <tr>
+              <th>Aktivum</th><th>Datum</th><th>Cena</th>
+              <th>SL long</th><th>SL short</th><th>Režim</th><th>Signál</th>
+            </tr>
+          </thead>
+          <tbody>${body}</tbody>
+        </table>
+      `;
+    }
+
+    document.getElementById('btn-all').addEventListener('click', () => {
+      onlyOpportunities = false;
+      document.getElementById('btn-all').classList.add('active');
+      document.getElementById('btn-opp').classList.remove('active');
+      render();
+    });
+
+    document.getElementById('btn-opp').addEventListener('click', () => {
+      onlyOpportunities = true;
+      document.getElementById('btn-opp').classList.add('active');
+      document.getElementById('btn-all').classList.remove('active');
+      render();
+    });
 
     fetch(`./data.json?t=${Date.now()}`)
       .then(r => {
@@ -61,29 +145,16 @@
         return r.json();
       })
       .then(data => {
-        const src = data.source_file ? ` | Zdroj: ${data.source_file}` : '';
+        allRows = Array.isArray(data.rows) ? data.rows : [];
         document.getElementById('meta').textContent =
-          `Aktualizováno: ${data.updated_at || 'neznámo'}${src}`;
-
-        const list = Array.isArray(data.rows) ? data.rows : [];
-        const rows = list.map(row => `
-          <tr>
-            <td>${esc(row.symbol)}</td>
-            <td>${esc(row.side)}</td>
-            <td>${esc(row.sl)}</td>
-            <td>${esc(row.tp)}</td>
-            <td>${esc(row.status)}</td>
-          </tr>
-        `).join('');
-
-        document.getElementById('content').innerHTML = rows
-          ? `<table><thead><tr><th>Aktivum</th><th>Datum</th><th>Stáří dní</th><th>Cena</th><th>Čerstvá data</th></tr></thead><tbody>${rows}</tbody></table>`
-          : '<p>Zatím nejsou k dispozici žádné řádky.</p>';
+          `Aktualizováno: ${data.updated_at || 'neznámo'}`;
+        document.getElementById('kpi-src').textContent = data.source_file || '—';
+        render();
       })
       .catch(err => {
         document.getElementById('meta').textContent = 'Data zatím nejsou vygenerovaná.';
         document.getElementById('content').innerHTML =
-          `<p>Soubor <code>docs/data.json</code> se nepodařilo načíst (${esc(err.message)}).</p>`;
+          `<p>Nepodařilo se načíst <code>docs/data.json</code> (${esc(err.message)}).</p>`;
       });
   </script>
 </body>
