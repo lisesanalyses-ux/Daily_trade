@@ -2,12 +2,9 @@ name: Daily Trade Plan & Dashboard
 
 on:
   schedule:
-    # Běží každý všední den ve 23:00 UTC (po uzavření amerických trhů)
     - cron: "0 23 * * 1-5"
-  # Umožní ruční spuštění v záložce Actions na GitHubu
   workflow_dispatch:
 
-# Povolí workflow zapisovat nové verze CSV a docs/data.json zpět do repa
 permissions:
   contents: write
 
@@ -27,20 +24,18 @@ jobs:
       - name: Nainstalovat knihovny
         run: |
           pip install --upgrade pip
-          pip install pandas beautifulsoup4
+          pip install pandas
 
-      - name: Vyhodnotit SL/TP
+      - name: Vyhodnotit SL/TP (pokud existuje skript a data)
         env:
           NOTIFY_CHANNEL: none
           EMAIL_NOTIFY: "false"
         run: |
           if [ -f "scripts/eval_sl_tp.py" ]; then
-            python scripts/eval_sl_tp.py
-          else
-            echo "scripts/eval_sl_tp.py nenalezen, přeskakuji vyhodnocení."
+            python scripts/eval_sl_tp.py || echo "eval_sl_tp.py přeskočen (chybí data nebo jiné sloupce)."
           fi
 
-      - name: Vygenerovat docs/data.json z CSV
+      - name: Vygenerovat docs/data.json z nejnovějšího CSV
         run: |
           python - <<'EOF'
           import json
@@ -48,46 +43,39 @@ jobs:
           from pathlib import Path
           import pandas as pd
 
-          src = Path("data_logs/sl_tp_eval.csv")
+          snapshots = sorted(Path("data_logs").glob("trade_orders_*.csv"))
           rows = []
-          if src.exists() and src.stat().st_size > 0:
-              df = pd.read_csv(src).tail(50)
-              for _, r in df.iterrows():
-                  rows.append({
-                      "symbol": str(r.get("Symbol", r.get("Pair", ""))),
-                      "side": str(r.get("Side", "")),
-                      "sl": str(r.get("Dist_SL_pct", "")),
-                      "tp": str(r.get("Dist_TP_pct", "")),
-                      "status": str(r.get("Max_ztrata_R", r.get("source_file", ""))),
-                  })
+          source_name = ""
+
+          if snapshots:
+              latest = snapshots[-1]
+              source_name = latest.name
+              if latest.stat().st_size > 0:
+                  df = pd.read_csv(latest).tail(50)
+                  for _, r in df.iterrows():
+                      rows.append({
+                          "symbol": r.get("Aktivum", r.get("Symbol", r.get("Pair", ""))),
+                          "side": r.get("Datum_dat", r.get("Side", "")),
+                          "sl": r.get("Stari_dni", r.get("Dist_SL_pct", "")),
+                          "tp": r.get("Cena", r.get("Dist_TP_pct", "")),
+                          "status": r.get("Cerstva_data", r.get("Max_ztrata_R", "")),
+                      })
 
           out = Path("docs/data.json")
           out.parent.mkdir(parents=True, exist_ok=True)
           out.write_text(json.dumps({
               "updated_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+              "source_file": source_name,
               "rows": rows,
           }, ensure_ascii=False, indent=2), encoding="utf-8")
           EOF
 
-      - name: Přegenerovat docs/index.html (pokud existuje scripts/build_dashboard.py)
-        run: |
-          if [ -f "scripts/build_dashboard.py" ]; then
-            python -c "from pathlib import Path; from scripts.build_dashboard import build_dashboard; build_dashboard(Path('data_logs'), Path('docs/index.html'))"
-          else
-            echo "scripts/build_dashboard.py nenalezen, používá se stávající docs/index.html."
-          fi
-
-      - name: Commitnout a pushnout změny (aktualizuje GitHub Pages)
+      - name: Commitnout a pushnout změny
         run: |
           git config --global user.name "github-actions[bot]"
           git config --global user.email "41898282+github-actions[bot]@users.noreply.github.com"
 
-          if [ -f "docs/index.html" ]; then
-            git add docs/index.html
-          fi
-          if [ -f "docs/data.json" ]; then
-            git add docs/data.json
-          fi
+          git add docs/data.json
           if [ -f "data_logs/sl_tp_eval.csv" ]; then
             git add data_logs/sl_tp_eval.csv
           fi
@@ -95,6 +83,6 @@ jobs:
           if git diff --staged --quiet; then
             echo "Žádné změny k uložení."
           else
-            git commit -m "chore: update SL/TP eval and dashboard [skip ci]"
+            git commit -m "chore: update docs/data.json [skip ci]"
             git push
           fi
