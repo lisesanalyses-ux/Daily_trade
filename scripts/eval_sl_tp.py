@@ -64,6 +64,28 @@ def _fmt_price(val: float | None, ref_price: float | None = None) -> str:
     return f"{val:.{dec}f}"
 
 
+def _calc_rr(
+    side: str,
+    entry_ref: float | None,
+    sl_val: float | None,
+    tp_val: float | None,
+) -> float | None:
+    if entry_ref is None or sl_val is None or tp_val is None:
+        return None
+    if side == "LONG":
+        risk = entry_ref - sl_val
+        reward = tp_val - entry_ref
+    elif side == "SHORT":
+        risk = sl_val - entry_ref
+        reward = entry_ref - tp_val
+    else:
+        return None
+
+    if risk <= 0 or reward <= 0:
+        return None
+    return round(reward / risk, 2)
+
+
 def _build_signal(row: pd.Series, now_iso: str, source_name: str) -> dict:
     symbol = _pick_val(row, ["Aktivum", "Symbol", "Pair", "Ticker"], "UNKNOWN")
     date_val = _pick_val(row, ["Datum_dat", "Datum", "Date", "Timestamp"], now_iso[:10])
@@ -111,21 +133,27 @@ def _build_signal(row: pd.Series, now_iso: str, source_name: str) -> dict:
 
     if price is not None and price > 0:
         if side == "LONG":
-            sl_val = sl_long if sl_long is not None else price * (1 - abs(dist_sl or 2.0) / 100)
-            tp_val = sl_short if sl_short is not None else price * (1 + abs(dist_tp or 4.0) / 100)
             entry_low = price * 0.995
             entry_high = price * 1.003
-            risk = abs(price - sl_val)
-            reward = abs(tp_val - price)
-            rr = round(reward / risk, 2) if risk > 0 else None
+            entry_mid = (entry_low + entry_high) / 2.0
+
+            sl_val = sl_long if sl_long is not None else price * (1 - abs(dist_sl or 2.0) / 100)
+            tp_val = sl_short if sl_short is not None else price * (1 + abs(dist_tp or 4.0) / 100)
+
+            rr = _calc_rr("LONG", entry_mid, sl_val, tp_val)
+            if rr is None and dist_tp is not None and abs(dist_sl or 0) > 0:
+                rr = round(abs(dist_tp) / abs(dist_sl), 2)
         elif side == "SHORT":
-            sl_val = sl_short if sl_short is not None else price * (1 + abs(dist_sl or 2.0) / 100)
-            tp_val = sl_long if sl_long is not None else price * (1 - abs(dist_tp or 4.0) / 100)
             entry_low = price * 0.997
             entry_high = price * 1.005
-            risk = abs(sl_val - price)
-            reward = abs(price - tp_val)
-            rr = round(reward / risk, 2) if risk > 0 else None
+            entry_mid = (entry_low + entry_high) / 2.0
+
+            sl_val = sl_short if sl_short is not None else price * (1 + abs(dist_sl or 2.0) / 100)
+            tp_val = sl_long if sl_long is not None else price * (1 - abs(dist_tp or 4.0) / 100)
+
+            rr = _calc_rr("SHORT", entry_mid, sl_val, tp_val)
+            if rr is None and dist_tp is not None and abs(dist_sl or 0) > 0:
+                rr = round(abs(dist_tp) / abs(dist_sl), 2)
 
     score = 0
     if fresh:
@@ -172,7 +200,7 @@ def _build_signal(row: pd.Series, now_iso: str, source_name: str) -> dict:
         reasons.append(f"RSI14 {rsi:.1f}")
     reasons.extend(undervalued_reasons)
     if rr is not None:
-        reasons.append(f"R:R {rr}")
+        reasons.append(f"R:R {rr:.2f}")
 
     dec = _decimals_for_price(price)
     entry_zone = (
