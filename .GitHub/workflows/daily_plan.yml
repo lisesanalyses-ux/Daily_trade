@@ -75,6 +75,17 @@ jobs:
           )
           EOF
 
+      - name: Ověřit začátek docs/data.json v logu
+        run: |
+          python - <<'EOF'
+          from pathlib import Path
+          p = Path("docs/data.json")
+          if p.exists():
+              print(p.read_text(encoding="utf-8")[:120])
+          else:
+              print("docs/data.json neexistuje.")
+          EOF
+
       - name: Commitnout a pushnout změny
         run: |
           git config --global user.name "github-actions[bot]"
@@ -89,5 +100,6 @@ jobs:
             echo "Žádné změny k uložení."
           else
             git commit -m "chore: update docs/data.json [skip ci]"
+            git pull --rebase --autostash
             git push
           fi
