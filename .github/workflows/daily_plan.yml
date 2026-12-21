@@ -40,10 +40,30 @@ jobs:
           data = json.loads(p.read_text(encoding="utf-8"))
           signals = data.get("signals", [])
           assert len(signals) > 0, "Prázdné signals v docs/data.json"
+
+          total = len(signals)
+          fresh_signals = [s for s in signals if bool(s.get("fresh"))]
+          fresh_count = len(fresh_signals)
+          stale_symbols = [
+              str(s.get("symbol") or s.get("Aktivum") or "UNKNOWN")
+              for s in signals
+              if not bool(s.get("fresh"))
+          ]
+
           print("source_file:", data.get("source_file"))
-          print("signals_count:", len(signals))
+          print("signals_count:", total)
+          print("fresh_count:", f"{fresh_count}/{total}")
           print("opportunities_count:", data.get("opportunities_count"))
           print("undervalued_count:", data.get("undervalued_count"))
+
+          if stale_symbols:
+              msg = (
+                  f"Fallback / nečerstvá data u {len(stale_symbols)}/{total} položek: "
+                  + ", ".join(stale_symbols)
+              )
+              print(f"::warning::{msg}")
+          if fresh_count == 0:
+              print("::warning::Žádná položka nemá fresh=true (pravděpodobný výpadek zdroje nebo fallback).")
           EOF
 
       - name: Commitnout a pushnout změny
