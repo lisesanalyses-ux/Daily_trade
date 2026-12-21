@@ -64,7 +64,6 @@ def _build_signal(row: pd.Series, now_iso: str, source_name: str) -> dict:
     pb = _to_float(_pick_val(row, ["PB", "P_B", "PBRatio"]))
     discount_pct = _to_float(_pick_val(row, ["Sleva_pct", "Discount_pct", "Upside_pct"]))
 
-    # Odhad směru
     reg_up = regime.upper()
     if "SHORT" in reg_up or "BEAR" in reg_up:
         side = "SHORT"
@@ -75,7 +74,6 @@ def _build_signal(row: pd.Series, now_iso: str, source_name: str) -> dict:
     else:
         side = "WAIT"
 
-    # Odhad podhodnocení (heuristika)
     undervalued_reasons = []
     if pe is not None and 0 < pe <= 15:
         undervalued_reasons.append(f"P/E {pe:.1f}")
@@ -89,37 +87,27 @@ def _build_signal(row: pd.Series, now_iso: str, source_name: str) -> dict:
             undervalued_reasons.append(f"potenciál k TP +{upside:.1f}%")
     is_undervalued = len(undervalued_reasons) > 0
 
-    # Výpočet vstupu, SL, TP a R:R
     entry_low = entry_high = sl_val = tp_val = rr = None
     entry_timing = "ČEKAT NA POTVRZENÍ"
 
     if price is not None and price > 0:
         if side == "LONG":
-            sl_val = sl_long if sl_long is not None else (
-                price * (1 - abs(dist_sl or 2.0) / 100)
-            )
-            tp_val = sl_short if sl_short is not None else (
-                price * (1 + abs(dist_tp or 4.0) / 100)
-            )
+            sl_val = sl_long if sl_long is not None else price * (1 - abs(dist_sl or 2.0) / 100)
+            tp_val = sl_short if sl_short is not None else price * (1 + abs(dist_tp or 4.0) / 100)
             entry_low = price * 0.995
             entry_high = price * 1.003
             risk = abs(price - sl_val)
             reward = abs(tp_val - price)
             rr = round(reward / risk, 2) if risk > 0 else None
         elif side == "SHORT":
-            sl_val = sl_short if sl_short is not None else (
-                price * (1 + abs(dist_sl or 2.0) / 100)
-            )
-            tp_val = sl_long if sl_long is not None else (
-                price * (1 - abs(dist_tp or 4.0) / 100)
-            )
+            sl_val = sl_short if sl_short is not None else price * (1 + abs(dist_sl or 2.0) / 100)
+            tp_val = sl_long if sl_long is not None else price * (1 - abs(dist_tp or 4.0) / 100)
             entry_low = price * 0.997
             entry_high = price * 1.005
             risk = abs(sl_val - price)
             reward = abs(price - tp_val)
             rr = round(reward / risk, 2) if risk > 0 else None
 
-    # Skóre příležitosti (0–100)
     score = 0
     if fresh:
         score += 30
@@ -136,19 +124,23 @@ def _build_signal(row: pd.Series, now_iso: str, source_name: str) -> dict:
 
     if score >= 65 and fresh:
         action = f"VSTUP {side}"
-        entry_timing = f"Dnes / nejbližší seance v pásmu {entry_low:.2f}–{entry_high:.2f}" if entry_low else "Dnes po openu"
+        entry_timing = (
+            f"Dnes / nejbližší seance v pásmu {entry_low:.2f}–{entry_high:.2f}"
+            if entry_low is not None
+            else "Dnes po openu"
+        )
     elif score >= 40:
         action = f"SLEDOVAT ({side})"
-        entry_timing = f"Limitní pullback blízko {entry_low:.2f}" if entry_low else "Čekat na uzavření svíčky"
+        entry_timing = (
+            f"Limitní pullback blízko {entry_low:.2f}"
+            if entry_low is not None
+            else "Čekat na uzavření svíčky"
+        )
     else:
         action = "FILTR / NEOBCHODOVAT"
         entry_timing = "Vynechat (nečerstvá data nebo makro filtr)"
 
-    reasons = []
-    if fresh:
-        reasons.append("čerstvá data")
-    else:
-        reasons.append("starší/nejistá data")
+    reasons = ["čerstvá data" if fresh else "starší/nejistá data"]
     if regime:
         reasons.append(f"režim {regime}")
     reasons.extend(undervalued_reasons)
@@ -174,7 +166,7 @@ def _build_signal(row: pd.Series, now_iso: str, source_name: str) -> dict:
         "rr": rr if rr is not None else "",
         "status": regime,
         "max_r": max_r if max_r is not None else "",
-        "reason": ", ".join(reasons) if reasons else "bez signálu",
+        "reason": ", ".join(reasons),
     }
 
 
@@ -196,12 +188,10 @@ def evaluate_sl_tp(
     signals = [_build_signal(r, now_iso, latest.name) for _, r in df.tail(50).iterrows()]
     signals.sort(key=lambda s: (s["opportunity"], s["score"]), reverse=True)
 
-    eval_df = pd.DataFrame(signals)
     eval_path = out_csv if out_csv is not None else (logs_dir / "sl_tp_eval.csv")
     eval_path.parent.mkdir(parents=True, exist_ok=True)
-    eval_df.to_csv(eval_path, index=False)
+    pd.DataFrame(signals).to_csv(eval_path, index=False)
 
-    # Kompatibilní rows pro starší spotřebitele + plná pole
     rows = [
         {
             "symbol": s["symbol"],
@@ -241,10 +231,7 @@ def evaluate_sl_tp(
         encoding="utf-8",
     )
 
-    print(
-        f"Uloženo: {eval_path} a {out_json} "
-        f"(signálů: {len(signals)}, příležitostí: {payload['opportunities_count']})"
-    )
+    print(f"Uloženo: {eval_path} a {out_json} (signálů: {len(signals)})")
     return eval_path
 
 
