@@ -1,6 +1,7 @@
 from datetime import datetime, timezone
 import json
 from pathlib import Path
+import re
 import pandas as pd
 
 
@@ -8,11 +9,173 @@ def _read_table(path: Path) -> pd.DataFrame:
     return pd.read_csv(path, sep=None, engine="python")
 
 
-def _pick_col(df: pd.DataFrame, candidates: list[str], default: str = "") -> pd.Series:
+def _to_float(val) -> float | None:
+    if val is None:
+        return None
+    s = str(val).strip().replace("\u00a0", "").replace(" ", "")
+    if not s or s.lower() in ("nan", "none", "null", "-", "—"):
+        return None
+    s = s.replace("%", "")
+    if "," in s and "." in s:
+        s = s.replace(",", "")
+    else:
+        s = s.replace(",", ".")
+    m = re.search(r"[-+]?\d*\.?\d+", s)
+    if not m:
+        return None
+    try:
+        return float(m.group(0))
+    except ValueError:
+        return None
+
+
+def _pick_val(row: pd.Series, candidates: list[str], default: str = "") -> str:
     for col in candidates:
-        if col in df.columns:
-            return df[col]
-    return pd.Series([default] * len(df), index=df.index)
+        if col in row.index:
+            val = str(row[col]).strip()
+            if val and val.lower() not in ("nan", "none"):
+                return val
+    return default
+
+
+def _is_fresh(val: str) -> bool:
+    v = val.strip().lower()
+    if v in ("true", "1", "yes", "ano", "ok", "fresh"):
+        return True
+    num = _to_float(v)
+    return num is not None and num <= 2
+
+
+def _build_signal(row: pd.Series, now_iso: str, source_name: str) -> dict:
+    symbol = _pick_val(row, ["Aktivum", "Symbol", "Pair", "Ticker"], "UNKNOWN")
+    date_val = _pick_val(row, ["Datum_dat", "Datum", "Date", "Timestamp"], now_iso[:10])
+    regime = _pick_val(row, ["Kos", "Regime", "Status", "Signal"], "NEUTRAL")
+    fresh_raw = _pick_val(row, ["Cerstva_data", "Fresh", "Stari_dni"], "")
+    fresh = _is_fresh(fresh_raw)
+
+    price = _to_float(_pick_val(row, ["Cena", "Price", "Close", "Last"]))
+    sl_long = _to_float(_pick_val(row, ["SL_long", "SL_Long", "SL", "Stop_Loss"]))
+    sl_short = _to_float(_pick_val(row, ["SL_short", "SL_Short", "TP", "Target"]))
+    dist_sl = _to_float(_pick_val(row, ["Dist_SL_pct", "SL_pct"]))
+    dist_tp = _to_float(_pick_val(row, ["Dist_TP_pct", "TP_pct"]))
+    max_r = _to_float(_pick_val(row, ["Max_ztrata_R", "R_multiple", "Score"]))
+
+    pe = _to_float(_pick_val(row, ["PE", "P_E", "PERatio"]))
+    pb = _to_float(_pick_val(row, ["PB", "P_B", "PBRatio"]))
+    discount_pct = _to_float(_pick_val(row, ["Sleva_pct", "Discount_pct", "Upside_pct"]))
+
+    # Odhad směru
+    reg_up = regime.upper()
+    if "SHORT" in reg_up or "BEAR" in reg_up:
+        side = "SHORT"
+    elif "LONG" in reg_up or "BULL" in reg_up or "RECLAIM" in reg_up:
+        side = "LONG"
+    elif price is not None and sl_long is not None and sl_short is not None:
+        side = "LONG" if sl_long < price < sl_short else "SHORT"
+    else:
+        side = "WAIT"
+
+    # Odhad podhodnocení (heuristika)
+    undervalued_reasons = []
+    if pe is not None and 0 < pe <= 15:
+        undervalued_reasons.append(f"P/E {pe:.1f}")
+    if pb is not None and 0 < pb <= 1.5:
+        undervalued_reasons.append(f"P/B {pb:.2f}")
+    if discount_pct is not None and discount_pct >= 15:
+        undervalued_reasons.append(f"diskont {discount_pct:.1f}%")
+    if price is not None and sl_short is not None and price > 0 and side == "LONG":
+        upside = ((sl_short - price) / price) * 100
+        if upside >= 15:
+            undervalued_reasons.append(f"potenciál k TP +{upside:.1f}%")
+    is_undervalued = len(undervalued_reasons) > 0
+
+    # Výpočet vstupu, SL, TP a R:R
+    entry_low = entry_high = sl_val = tp_val = rr = None
+    entry_timing = "ČEKAT NA POTVRZENÍ"
+
+    if price is not None and price > 0:
+        if side == "LONG":
+            sl_val = sl_long if sl_long is not None else (
+                price * (1 - abs(dist_sl or 2.0) / 100)
+            )
+            tp_val = sl_short if sl_short is not None else (
+                price * (1 + abs(dist_tp or 4.0) / 100)
+            )
+            entry_low = price * 0.995
+            entry_high = price * 1.003
+            risk = abs(price - sl_val)
+            reward = abs(tp_val - price)
+            rr = round(reward / risk, 2) if risk > 0 else None
+        elif side == "SHORT":
+            sl_val = sl_short if sl_short is not None else (
+                price * (1 + abs(dist_sl or 2.0) / 100)
+            )
+            tp_val = sl_long if sl_long is not None else (
+                price * (1 - abs(dist_tp or 4.0) / 100)
+            )
+            entry_low = price * 0.997
+            entry_high = price * 1.005
+            risk = abs(sl_val - price)
+            reward = abs(price - tp_val)
+            rr = round(reward / risk, 2) if risk > 0 else None
+
+    # Skóre příležitosti (0–100)
+    score = 0
+    if fresh:
+        score += 30
+    if "MACRO_FILTER" not in reg_up and regime:
+        score += 20
+    if side in ("LONG", "SHORT"):
+        score += 15
+    if is_undervalued:
+        score += 20
+    if rr is not None and rr >= 1.5:
+        score += 15
+    elif rr is not None and rr >= 1.0:
+        score += 8
+
+    if score >= 65 and fresh:
+        action = f"VSTUP {side}"
+        entry_timing = f"Dnes / nejbližší seance v pásmu {entry_low:.2f}–{entry_high:.2f}" if entry_low else "Dnes po openu"
+    elif score >= 40:
+        action = f"SLEDOVAT ({side})"
+        entry_timing = f"Limitní pullback blízko {entry_low:.2f}" if entry_low else "Čekat na uzavření svíčky"
+    else:
+        action = "FILTR / NEOBCHODOVAT"
+        entry_timing = "Vynechat (nečerstvá data nebo makro filtr)"
+
+    reasons = []
+    if fresh:
+        reasons.append("čerstvá data")
+    else:
+        reasons.append("starší/nejistá data")
+    if regime:
+        reasons.append(f"režim {regime}")
+    reasons.extend(undervalued_reasons)
+    if rr is not None:
+        reasons.append(f"R:R {rr}")
+
+    return {
+        "symbol": symbol,
+        "date": date_val,
+        "time_utc": now_iso,
+        "source_file": source_name,
+        "side": side,
+        "action": action,
+        "score": score,
+        "opportunity": score >= 65,
+        "undervalued": is_undervalued,
+        "fresh": fresh,
+        "price": round(price, 4) if price is not None else "",
+        "entry_zone": f"{entry_low:.4f} – {entry_high:.4f}" if entry_low is not None else "—",
+        "entry_timing": entry_timing,
+        "stop_loss": round(sl_val, 4) if sl_val is not None else "",
+        "take_profit": round(tp_val, 4) if tp_val is not None else "",
+        "rr": rr if rr is not None else "",
+        "status": regime,
+        "max_r": max_r if max_r is not None else "",
+        "reason": ", ".join(reasons) if reasons else "bez signálu",
+    }
 
 
 def evaluate_sl_tp(
@@ -20,84 +183,68 @@ def evaluate_sl_tp(
     out_csv: Path | None = None,
     out_json: Path = Path("docs/data.json"),
 ) -> Path:
-    snapshots = sorted(logs_dir.glob("trade_orders_*.csv"))
+    snapshots = sorted(
+        [p for p in logs_dir.glob("trade_orders_*.csv") if p.stat().st_size > 0]
+    )
     if not snapshots:
-        raise FileNotFoundError(f"Nenalezeny žádné trade_orders_*.csv v {logs_dir}")
+        raise FileNotFoundError(f"Nenalezeny žádné neprázdné trade_orders_*.csv v {logs_dir}")
 
     latest = snapshots[-1]
     df = _read_table(latest).fillna("")
     now_iso = datetime.now(timezone.utc).isoformat(timespec="seconds")
 
-    symbol = _pick_col(df, ["Aktivum", "Symbol", "Pair"])
-    datum = _pick_col(df, ["Datum_dat", "Date", "Side"])
-    cena = _pick_col(df, ["Cena", "Price"])
-    sl_short = _pick_col(df, ["SL_short", "Dist_SL_pct", "SL"])
-    sl_long = _pick_col(df, ["SL_long", "Dist_TP_pct", "TP"])
-    kos = _pick_col(df, ["Kos", "Regime", "Status"])
-    cerstva = _pick_col(df, ["Cerstva_data", "Fresh"])
-    max_r = _pick_col(df, ["Max_ztrata_R", "Max_R"])
+    signals = [_build_signal(r, now_iso, latest.name) for _, r in df.tail(50).iterrows()]
+    signals.sort(key=lambda s: (s["opportunity"], s["score"]), reverse=True)
 
-    eval_df = pd.DataFrame({
-        "timestamp_utc": now_iso,
-        "source_file": latest.name,
-        "Aktivum": symbol,
-        "Datum_dat": datum,
-        "Cena": cena,
-        "SL_short": sl_short,
-        "SL_long": sl_long,
-        "Kos": kos,
-        "Cerstva_data": cerstva,
-        "Max_ztrata_R": max_r,
-    })
-
+    eval_df = pd.DataFrame(signals)
     eval_path = out_csv if out_csv is not None else (logs_dir / "sl_tp_eval.csv")
     eval_path.parent.mkdir(parents=True, exist_ok=True)
+    eval_df.to_csv(eval_path, index=False)
 
-    if eval_path.exists() and eval_path.stat().st_size > 0:
-        existing = _read_table(eval_path).fillna("")
-        combined = pd.concat([existing, eval_df], ignore_index=True)
-        combined = combined.drop_duplicates(
-            subset=["source_file", "Aktivum", "Datum_dat", "Cena", "Kos"],
-            keep="last",
-        )
-    else:
-        combined = eval_df
+    # Kompatibilní rows pro starší spotřebitele + plná pole
+    rows = [
+        {
+            "symbol": s["symbol"],
+            "date": s["date"],
+            "price": s["price"],
+            "sl_long": s["stop_loss"] if s["side"] == "LONG" else s["take_profit"],
+            "sl_short": s["take_profit"] if s["side"] == "LONG" else s["stop_loss"],
+            "status": s["status"],
+            "fresh": s["fresh"],
+            "max_r": s["max_r"],
+            "opportunity": s["opportunity"],
+            "undervalued": s["undervalued"],
+            "action": s["action"],
+            "score": s["score"],
+            "entry_zone": s["entry_zone"],
+            "entry_timing": s["entry_timing"],
+            "stop_loss": s["stop_loss"],
+            "take_profit": s["take_profit"],
+            "rr": s["rr"],
+            "reason": s["reason"],
+        }
+        for s in signals
+    ]
 
-    combined.to_csv(eval_path, index=False)
-
-    rows = []
-    for _, r in df.tail(50).iterrows():
-        kos_val = str(r.get("Kos") or "")
-        fresh_val = str(r.get("Cerstva_data") or "")
-        is_opportunity = (
-            kos_val not in ("", "MACRO_FILTER")
-            and fresh_val.lower() in ("true", "1", "yes")
-        )
-        rows.append({
-            "symbol": str(r.get("Aktivum") or r.get("Symbol") or r.get("Pair") or ""),
-            "date": str(r.get("Datum_dat") or ""),
-            "price": str(r.get("Cena") or ""),
-            "sl_short": str(r.get("SL_short") or ""),
-            "sl_long": str(r.get("SL_long") or ""),
-            "status": kos_val,
-            "fresh": fresh_val,
-            "max_r": str(r.get("Max_ztrata_R") or ""),
-            "opportunity": is_opportunity,
-        })
-
-    out_json.parent.mkdir(parents=True, exist_ok=True)
     payload = {
         "updated_at": now_iso,
         "source_file": latest.name,
-        "opportunities_count": sum(1 for item in rows if item["opportunity"]),
+        "opportunities_count": sum(1 for s in signals if s["opportunity"]),
+        "undervalued_count": sum(1 for s in signals if s["undervalued"]),
+        "signals": signals,
         "rows": rows,
     }
+
+    out_json.parent.mkdir(parents=True, exist_ok=True)
     out_json.write_text(
         json.dumps(payload, ensure_ascii=False, indent=2, allow_nan=False),
         encoding="utf-8",
     )
 
-    print(f"Uloženo: {eval_path} (řádků: {len(combined)}) a {out_json}")
+    print(
+        f"Uloženo: {eval_path} a {out_json} "
+        f"(signálů: {len(signals)}, příležitostí: {payload['opportunities_count']})"
+    )
     return eval_path
 
 
