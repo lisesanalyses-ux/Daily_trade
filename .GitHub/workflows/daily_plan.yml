@@ -23,78 +23,27 @@ jobs:
 
       - name: Nainstalovat knihovny
         run: |
-          pip install --upgrade pip
+          python -m pip install --upgrade pip
           pip install pandas
 
-      - name: Vyhodnotit SL/TP (pokud existuje skript a data)
+      - name: Spustit analýzu a vygenerovat docs/data.json
         env:
           NOTIFY_CHANNEL: none
           EMAIL_NOTIFY: "false"
         run: |
-          if [ -f "scripts/eval_sl_tp.py" ]; then
-            python scripts/eval_sl_tp.py || echo "eval_sl_tp.py přeskočen (chybí data nebo jiné sloupce)."
-          fi
+          python scripts/eval_sl_tp.py
 
-      - name: Vygenerovat docs/data.json z CSV
+      - name: Ověřit docs/data.json
         run: |
           python - <<'EOF'
           import json
-          from datetime import datetime, timezone
           from pathlib import Path
-          import pandas as pd
 
-          data_dir = Path("data_logs")
-          print("PWD:", Path.cwd())
-          print("data_logs exists:", data_dir.exists())
-          if data_dir.exists():
-              print("files in data_logs:", sorted(p.name for p in data_dir.iterdir()))
-
-          files = sorted(data_dir.glob("trade_orders_*.csv"))
-          if not files and data_dir.exists():
-              files = [p for p in sorted(data_dir.glob("*.csv")) if p.name != "sl_tp_eval.csv"]
-
-          rows = []
-          source_name = ""
-
-          if files:
-              latest = files[-1]
-              source_name = latest.name
-              print("Using file:", latest, "size:", latest.stat().st_size)
-              if latest.stat().st_size > 0:
-                  df = pd.read_csv(latest, sep=None, engine="python").fillna("").tail(50)
-                  print("Columns:", list(df.columns), "Rows count:", len(df))
-                  for _, r in df.iterrows():
-                      rows.append({
-                          "symbol": str(r.get("Aktivum") or r.get("Symbol") or r.get("Pair") or ""),
-                          "side": str(r.get("Datum_dat") or r.get("Side") or ""),
-                          "sl": str(r.get("SL_short") or r.get("Stari_dni") or r.get("Dist_SL_pct") or ""),
-                          "tp": str(r.get("SL_long") or r.get("Cena") or r.get("Dist_TP_pct") or ""),
-                          "status": str(r.get("Kos") or r.get("Cerstva_data") or r.get("Max_ztrata_R") or ""),
-                      })
-
-          payload = {
-              "updated_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
-              "source_file": source_name,
-              "rows": rows,
-          }
-
-          out = Path("docs/data.json")
-          out.parent.mkdir(parents=True, exist_ok=True)
-          out.write_text(
-              json.dumps(payload, ensure_ascii=False, indent=2, allow_nan=False),
-              encoding="utf-8",
-          )
-          EOF
-
-      - name: Ověřit začátek docs/data.json v logu
-        run: |
-          python - <<'EOF'
-          from pathlib import Path
           p = Path("docs/data.json")
-          if p.exists():
-              print(p.read_text(encoding="utf-8")[:120])
-          else:
-              print("docs/data.json neexistuje.")
+          data = json.loads(p.read_text(encoding="utf-8"))
+          print("source_file:", data.get("source_file"))
+          print("signals_count:", len(data.get("signals", [])))
+          print("opportunities_count:", data.get("opportunities_count"))
           EOF
 
       - name: Commitnout a pushnout změny
@@ -102,15 +51,12 @@ jobs:
           git config --global user.name "github-actions[bot]"
           git config --global user.email "41898282+github-actions[bot]@users.noreply.github.com"
 
-          git add docs/data.json
-          if [ -f "data_logs/sl_tp_eval.csv" ]; then
-            git add data_logs/sl_tp_eval.csv
-          fi
+          git add docs/data.json data_logs/sl_tp_eval.csv 2>/dev/null || true
 
           if git diff --staged --quiet; then
             echo "Žádné změny k uložení."
           else
-            git commit -m "chore: update docs/data.json [skip ci]"
+            git commit -m "chore: update trade plan data [skip ci]"
             git pull --rebase --autostash
             git push
           fi
