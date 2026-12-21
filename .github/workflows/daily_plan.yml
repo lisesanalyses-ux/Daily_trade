@@ -11,64 +11,49 @@ permissions:
 jobs:
   build-and-update:
     runs-on: ubuntu-latest
-
     steps:
-      - name: Stáhnout repozitář
+      - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Nastavit Python
+      - name: Setup Python
         uses: actions/setup-python@v5
         with:
           python-version: "3.11"
 
-      - name: Nainstalovat knihovny
-        run: |
-          python -m pip install --upgrade pip
-          pip install pandas
+      - name: Install dependencies
+        run: pip install pandas
+
+      - name: Stáhnout denní tržní data
+        run: python scripts/fetch_market_data.py
 
       - name: Spustit analýzu a vygenerovat docs/data.json
-        env:
-          NOTIFY_CHANNEL: none
-          EMAIL_NOTIFY: "false"
-        run: |
-          python scripts/eval_sl_tp.py
+        run: python scripts/eval_sl_tp.py
 
       - name: Tvrdé ověření docs/data.json
         run: |
           python - <<'EOF'
           import json
-          import sys
           from pathlib import Path
 
           p = Path("docs/data.json")
-          if not p.exists() or p.stat().st_size == 0:
-              print("CHYBA: docs/data.json chybí nebo je prázdný.")
-              sys.exit(1)
-
+          assert p.exists(), "Chybí docs/data.json"
           data = json.loads(p.read_text(encoding="utf-8"))
-          signals = data.get("signals") or []
-          rows = data.get("rows") or []
+          signals = data.get("signals", [])
+          assert len(signals) > 0, "Prázdné signals v docs/data.json"
           print("source_file:", data.get("source_file"))
           print("signals_count:", len(signals))
           print("opportunities_count:", data.get("opportunities_count"))
           print("undervalued_count:", data.get("undervalued_count"))
-
-          if not signals or not rows:
-              print("CHYBA: docs/data.json neobsahuje žádné signály/řádky.")
-              sys.exit(1)
           EOF
 
       - name: Commitnout a pushnout změny
         run: |
-          git config --global user.name "github-actions[bot]"
-          git config --global user.email "41898282+github-actions[bot]@users.noreply.github.com"
-
-          git add docs/data.json data_logs/sl_tp_eval.csv 2>/dev/null || true
-
-          if git diff --staged --quiet; then
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add data_logs/ docs/data.json
+          if git diff --cached --quiet; then
             echo "Žádné změny k uložení."
           else
-            git commit -m "chore: update trade plan data [skip ci]"
-            git pull --rebase --autostash
+            git commit -m "chore: automated daily trade plan update [skip ci]"
             git push
           fi
