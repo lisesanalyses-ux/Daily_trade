@@ -35,7 +35,7 @@ jobs:
             python scripts/eval_sl_tp.py || echo "eval_sl_tp.py přeskočen (chybí data nebo jiné sloupce)."
           fi
 
-      - name: Vygenerovat docs/data.json z nejnovějšího CSV
+      - name: Vygenerovat docs/data.json z CSV
         run: |
           python - <<'EOF'
           import json
@@ -43,31 +43,36 @@ jobs:
           from pathlib import Path
           import pandas as pd
 
-          snapshots = sorted(Path("data_logs").glob("trade_orders_*.csv"))
+          files = sorted(Path("data_logs").glob("trade_orders_*.csv"))
           rows = []
           source_name = ""
 
-          if snapshots:
-              latest = snapshots[-1]
+          if files:
+              latest = files[-1]
               source_name = latest.name
               if latest.stat().st_size > 0:
-                  df = pd.read_csv(latest).tail(50)
+                  df = pd.read_csv(latest).fillna("").tail(50)
                   for _, r in df.iterrows():
                       rows.append({
-                          "symbol": r.get("Aktivum", r.get("Symbol", r.get("Pair", ""))),
-                          "side": r.get("Datum_dat", r.get("Side", "")),
-                          "sl": r.get("Stari_dni", r.get("Dist_SL_pct", "")),
-                          "tp": r.get("Cena", r.get("Dist_TP_pct", "")),
-                          "status": r.get("Cerstva_data", r.get("Max_ztrata_R", "")),
+                          "symbol": str(r.get("Aktivum") or r.get("Symbol") or r.get("Pair") or ""),
+                          "side": str(r.get("Datum_dat") or r.get("Side") or ""),
+                          "sl": str(r.get("Stari_dni") or r.get("Dist_SL_pct") or ""),
+                          "tp": str(r.get("Cena") or r.get("Dist_TP_pct") or ""),
+                          "status": str(r.get("Cerstva_data") or r.get("Max_ztrata_R") or ""),
                       })
 
-          out = Path("docs/data.json")
-          out.parent.mkdir(parents=True, exist_ok=True)
-          out.write_text(json.dumps({
+          payload = {
               "updated_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
               "source_file": source_name,
               "rows": rows,
-          }, ensure_ascii=False, indent=2), encoding="utf-8")
+          }
+
+          out = Path("docs/data.json")
+          out.parent.mkdir(parents=True, exist_ok=True)
+          out.write_text(
+              json.dumps(payload, ensure_ascii=False, indent=2, allow_nan=False),
+              encoding="utf-8",
+          )
           EOF
 
       - name: Commitnout a pushnout změny
