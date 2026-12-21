@@ -1,8 +1,0 @@
-Aktivum,Cena_prev,Kos_prev,Cena_curr,Kos_curr,Zmena_pct,Kos_zmena,Prev_file,Curr_file,Logged_utc
-Bitcoin,47005.9,HIGH_VOL_TACTICAL,46960.65,HIGH_VOL_TACTICAL,-0.1,False,trade_orders_20261219_0911.csv,trade_orders_20261219_0935.csv,2026-12-19 11:10:34
-Crude Oil,81.25,BEAR_TREND,81.25,BEAR_TREND,0.0,False,trade_orders_20261219_0911.csv,trade_orders_20261219_0935.csv,2026-12-19 11:10:34
-DXY,106.29,MACRO_FILTER,106.29,MACRO_FILTER,0.0,False,trade_orders_20261219_0911.csv,trade_orders_20261219_0935.csv,2026-12-19 11:10:34
-EUR/USD,1.07,BEAR_TREND,1.07,BEAR_TREND,0.0,False,trade_orders_20261219_0911.csv,trade_orders_20261219_0935.csv,2026-12-19 11:10:34
-Gold,3677.9,BEAR_TREND,3677.9,BEAR_TREND,0.0,False,trade_orders_20261219_0911.csv,trade_orders_20261219_0935.csv,2026-12-19 11:10:34
-S&P 500,7301.33,WATCH_RECLAIM,7301.33,WATCH_RECLAIM,0.0,False,trade_orders_20261219_0911.csv,trade_orders_20261219_0935.csv,2026-12-19 11:10:34
-VIX,17.39,MACRO_FILTER,17.39,MACRO_FILTER,0.0,False,trade_orders_20261219_0911.csv,trade_orders_20261219_0935.csv,2026-12-19 11:10:34
