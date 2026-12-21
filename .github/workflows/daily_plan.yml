@@ -19,6 +19,7 @@ jobs:
         uses: actions/setup-python@v5
         with:
           python-version: "3.11"
+          cache: "pip"
 
       - name: Install dependencies
         run: pip install pandas
@@ -29,11 +30,23 @@ jobs:
       - name: Spustit analýzu a vygenerovat docs/data.json
         run: python scripts/eval_sl_tp.py
 
-      - name: Tvrdé ověření docs/data.json
+      - name: Tvrdé ověření snapshotu a docs/data.json
         run: |
           python - <<'EOF'
+          from datetime import datetime, timezone
           import json
           from pathlib import Path
+          import pandas as pd
+
+          today_tag = datetime.now(timezone.utc).strftime("%Y%m%d")
+          snap = Path("data_logs") / f"trade_orders_{today_tag}.csv"
+          assert snap.exists() and snap.stat().st_size > 0, f"Chybí nebo je prázdný {snap}"
+
+          df = pd.read_csv(snap, sep=None, engine="python")
+          assert not df.empty, f"Prázdný snapshot {snap}"
+          assert "Cena" in df.columns, "Chybí sloupec Cena"
+          valid_prices = pd.to_numeric(df["Cena"], errors="coerce").notna().sum()
+          assert valid_prices > 0, f"Žádná platná cena v {snap}"
 
           p = Path("docs/data.json")
           assert p.exists(), "Chybí docs/data.json"
@@ -50,12 +63,15 @@ jobs:
               if not bool(s.get("fresh"))
           ]
 
+          print("snapshot:", snap.name, f"(platných cen: {valid_prices}/{len(df)})")
           print("source_file:", data.get("source_file"))
           print("signals_count:", total)
           print("fresh_count:", f"{fresh_count}/{total}")
           print("opportunities_count:", data.get("opportunities_count"))
           print("undervalued_count:", data.get("undervalued_count"))
 
+          if data.get("source_file") != snap.name:
+              print(f"::warning::docs/data.json nečte dnešní snapshot ({data.get('source_file')} != {snap.name}).")
           if stale_symbols:
               msg = (
                   f"Fallback / nečerstvá data u {len(stale_symbols)}/{total} položek: "
@@ -75,5 +91,6 @@ jobs:
             echo "Žádné změny k uložení."
           else
             git commit -m "chore: automated daily trade plan update [skip ci]"
+            git pull --rebase --autostash origin "${GITHUB_REF_NAME:-main}"
             git push
           fi
