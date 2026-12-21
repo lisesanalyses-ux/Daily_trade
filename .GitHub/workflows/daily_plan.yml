@@ -44,6 +44,7 @@ jobs:
           print("source_file:", data.get("source_file"))
           print("signals_count:", len(data.get("signals", [])))
           print("opportunities_count:", data.get("opportunities_count"))
+          print("undervalued_count:", data.get("undervalued_count"))
           EOF
 
       - name: Commitnout a pushnout změny
