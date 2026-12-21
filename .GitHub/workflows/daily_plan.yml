@@ -33,18 +33,29 @@ jobs:
         run: |
           python scripts/eval_sl_tp.py
 
-      - name: Ověřit docs/data.json
+      - name: Tvrdé ověření docs/data.json
         run: |
           python - <<'EOF'
           import json
+          import sys
           from pathlib import Path
 
           p = Path("docs/data.json")
+          if not p.exists() or p.stat().st_size == 0:
+              print("CHYBA: docs/data.json chybí nebo je prázdný.")
+              sys.exit(1)
+
           data = json.loads(p.read_text(encoding="utf-8"))
+          signals = data.get("signals") or []
+          rows = data.get("rows") or []
           print("source_file:", data.get("source_file"))
-          print("signals_count:", len(data.get("signals", [])))
+          print("signals_count:", len(signals))
           print("opportunities_count:", data.get("opportunities_count"))
           print("undervalued_count:", data.get("undervalued_count"))
+
+          if not signals or not rows:
+              print("CHYBA: docs/data.json neobsahuje žádné signály/řádky.")
+              sys.exit(1)
           EOF
 
       - name: Commitnout a pushnout změny
