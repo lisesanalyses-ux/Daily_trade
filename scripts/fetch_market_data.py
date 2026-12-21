@@ -177,4 +177,42 @@ def fetch_market_data(logs_dir: Path = Path("data_logs")) -> Path:
         tp_pct = _effective_tp_pct(cfg) if regime != "MACRO_FILTER" else ""
 
         sl_long = sl_short = ""
-        if price is not None and regime != "
+        if price is not None and regime != "MACRO_FILTER":
+            sl_frac = sl_pct / 100.0
+            tp_frac = float(tp_pct) / 100.0
+            if "BEAR" in regime or "SHORT" in regime:
+                sl_short = round(price * (1 + sl_frac), 5)
+                sl_long = round(price * (1 - tp_frac), 5)
+            else:
+                sl_long = round(price * (1 - sl_frac), 5)
+                sl_short = round(price * (1 + tp_frac), 5)
+
+        fresh_flag = "true" if (is_fresh and not used_fallback and price is not None) else "false"
+        if used_fallback:
+            print(f"::warning::{sym}: použit fallback z předchozího snapshotu ({note})")
+        elif fresh_flag == "false":
+            print(f"::warning::{sym}: označeno jako nečerstvé ({note})")
+
+        records.append({
+            "Aktivum": sym,
+            "Datum_dat": date_str,
+            "Kos": regime,
+            "Cerstva_data": fresh_flag,
+            "Cena": round(price, 5) if price is not None else "",
+            "SL_long": sl_long,
+            "SL_short": sl_short,
+            "Dist_SL_pct": cfg["sl_pct"],
+            "Dist_TP_pct": tp_pct,
+            "RSI14": rsi if rsi is not None else "",
+            "PE": cfg["pe"],
+            "PB": cfg["pb"],
+            "Sleva_pct": cfg["discount"],
+        })
+
+    pd.DataFrame(records).to_csv(out_file, index=False)
+    print(f"Zapsáno {len(records)} položek do {out_file}")
+    return out_file
+
+
+if __name__ == "__main__":
+    fetch_market_data(Path("data_logs"))
