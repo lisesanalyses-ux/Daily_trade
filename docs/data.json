@@ -1,5 +1,5 @@
 {
-  "updated_at": "2026-12-21T17:15:20+00:00",
+  "updated_at": "2026-12-21T17:34:52+00:00",
   "source_file": "trade_orders_20261221.csv",
   "opportunities_count": 5,
   "undervalued_count": 2,
@@ -7,7 +7,7 @@
     {
       "symbol": "Bitcoin",
       "date": "2026-12-19",
-      "time_utc": "2026-12-21T17:15:20+00:00",
+      "time_utc": "2026-12-21T17:34:52+00:00",
       "source_file": "trade_orders_20261221.csv",
       "side": "LONG",
       "action": "VSTUP LONG",
@@ -21,18 +21,18 @@
       "entry_timing": "Dnes / nejbližší seance v pásmu 46725.85–47101.53",
       "stop_loss": 43095.79,
       "take_profit": 50825.51,
-      "rr": 1.0,
+      "rr": 1.02,
       "pe": "",
       "pb": "",
       "discount_pct": 22.0,
       "status": "HIGH_VOL_TACTICAL",
       "max_r": 50.0,
-      "reason": "čerstvá data, režim HIGH_VOL_TACTICAL, RSI14 60.7, diskont 22.0%, R:R 1.0"
+      "reason": "čerstvá data, režim HIGH_VOL_TACTICAL, RSI14 60.7, diskont 22.0%, R:R 1.02"
     },
     {
       "symbol": "Crude Oil",
       "date": "2026-12-18",
-      "time_utc": "2026-12-21T17:15:20+00:00",
+      "time_utc": "2026-12-21T17:34:52+00:00",
       "source_file": "trade_orders_20261221.csv",
       "side": "SHORT",
       "action": "VSTUP SHORT",
@@ -46,18 +46,18 @@
       "entry_timing": "Dnes / nejbližší seance v pásmu 81.006–81.656",
       "stop_loss": 85.686,
       "take_profit": 76.814,
-      "rr": 1.0,
+      "rr": 1.04,
       "pe": 11.5,
       "pb": 1.4,
       "discount_pct": 16.0,
       "status": "BEAR_TREND",
       "max_r": 75.0,
-      "reason": "čerstvá data, režim BEAR_TREND, RSI14 47.5, P/E 11.5, P/B 1.40, diskont 16.0%, R:R 1.0"
+      "reason": "čerstvá data, režim BEAR_TREND, RSI14 47.5, P/E 11.5, P/B 1.40, diskont 16.0%, R:R 1.04"
     },
     {
       "symbol": "S&P 500",
       "date": "2026-12-18",
-      "time_utc": "2026-12-21T17:15:20+00:00",
+      "time_utc": "2026-12-21T17:34:52+00:00",
       "source_file": "trade_orders_20261221.csv",
       "side": "LONG",
       "action": "VSTUP LONG",
@@ -71,18 +71,18 @@
       "entry_timing": "Dnes / nejbližší seance v pásmu 7264.82–7323.23",
       "stop_loss": 7120.26,
       "take_profit": 7482.4,
-      "rr": 1.0,
+      "rr": 1.08,
       "pe": 21.0,
       "pb": 4.2,
       "discount_pct": 5.0,
       "status": "WATCH_RECLAIM",
       "max_r": 100.0,
-      "reason": "čerstvá data, režim WATCH_RECLAIM, RSI14 48.0, R:R 1.0"
+      "reason": "čerstvá data, režim WATCH_RECLAIM, RSI14 48.0, R:R 1.08"
     },
     {
       "symbol": "Gold",
       "date": "2026-12-18",
-      "time_utc": "2026-12-21T17:15:20+00:00",
+      "time_utc": "2026-12-21T17:34:52+00:00",
       "source_file": "trade_orders_20261221.csv",
       "side": "SHORT",
       "action": "VSTUP SHORT",
@@ -96,18 +96,18 @@
       "entry_timing": "Dnes / nejbližší seance v pásmu 3666.87–3696.29",
       "stop_loss": 3839.36,
       "take_profit": 3516.44,
-      "rr": 1.0,
+      "rr": 1.05,
       "pe": "",
       "pb": "",
       "discount_pct": 8.0,
       "status": "BEAR_TREND",
       "max_r": 100.0,
-      "reason": "čerstvá data, režim BEAR_TREND, RSI14 51.0, R:R 1.0"
+      "reason": "čerstvá data, režim BEAR_TREND, RSI14 51.0, R:R 1.05"
     },
     {
       "symbol": "EUR/USD",
       "date": "2026-12-19",
-      "time_utc": "2026-12-21T17:15:20+00:00",
+      "time_utc": "2026-12-21T17:34:52+00:00",
       "source_file": "trade_orders_20261221.csv",
       "side": "SHORT",
       "action": "VSTUP SHORT",
@@ -121,18 +121,18 @@
       "entry_timing": "Dnes / nejbližší seance v pásmu 1.0668–1.0754",
       "stop_loss": 1.0808,
       "take_profit": 1.0592,
-      "rr": 1.0,
+      "rr": 1.22,
       "pe": "",
       "pb": "",
       "discount_pct": "",
       "status": "BEAR_TREND",
       "max_r": 100.0,
-      "reason": "čerstvá data, režim BEAR_TREND, RSI14 31.5, R:R 1.0"
+      "reason": "čerstvá data, režim BEAR_TREND, RSI14 31.5, R:R 1.22"
     },
     {
       "symbol": "DXY",
       "date": "2026-12-18",
-      "time_utc": "2026-12-21T17:15:20+00:00",
+      "time_utc": "2026-12-21T17:34:52+00:00",
       "source_file": "trade_orders_20261221.csv",
       "side": "WAIT",
       "action": "FILTR / NEOBCHODOVAT",
@@ -157,7 +157,7 @@
     {
       "symbol": "VIX",
       "date": "2026-12-18",
-      "time_utc": "2026-12-21T17:15:20+00:00",
+      "time_utc": "2026-12-21T17:34:52+00:00",
       "source_file": "trade_orders_20261221.csv",
       "side": "WAIT",
       "action": "FILTR / NEOBCHODOVAT",
@@ -199,11 +199,11 @@
       "entry_timing": "Dnes / nejbližší seance v pásmu 46725.85–47101.53",
       "stop_loss": 43095.79,
       "take_profit": 50825.51,
-      "rr": 1.0,
+      "rr": 1.02,
       "pe": "",
       "pb": "",
       "discount_pct": 22.0,
-      "reason": "čerstvá data, režim HIGH_VOL_TACTICAL, RSI14 60.7, diskont 22.0%, R:R 1.0"
+      "reason": "čerstvá data, režim HIGH_VOL_TACTICAL, RSI14 60.7, diskont 22.0%, R:R 1.02"
     },
     {
       "symbol": "Crude Oil",
@@ -223,11 +223,11 @@
       "entry_timing": "Dnes / nejbližší seance v pásmu 81.006–81.656",
       "stop_loss": 85.686,
       "take_profit": 76.814,
-      "rr": 1.0,
+      "rr": 1.04,
       "pe": 11.5,
       "pb": 1.4,
       "discount_pct": 16.0,
-      "reason": "čerstvá data, režim BEAR_TREND, RSI14 47.5, P/E 11.5, P/B 1.40, diskont 16.0%, R:R 1.0"
+      "reason": "čerstvá data, režim BEAR_TREND, RSI14 47.5, P/E 11.5, P/B 1.40, diskont 16.0%, R:R 1.04"
     },
     {
       "symbol": "S&P 500",
@@ -247,11 +247,11 @@
       "entry_timing": "Dnes / nejbližší seance v pásmu 7264.82–7323.23",
       "stop_loss": 7120.26,
       "take_profit": 7482.4,
-      "rr": 1.0,
+      "rr": 1.08,
       "pe": 21.0,
       "pb": 4.2,
       "discount_pct": 5.0,
-      "reason": "čerstvá data, režim WATCH_RECLAIM, RSI14 48.0, R:R 1.0"
+      "reason": "čerstvá data, režim WATCH_RECLAIM, RSI14 48.0, R:R 1.08"
     },
     {
       "symbol": "Gold",
@@ -271,11 +271,11 @@
       "entry_timing": "Dnes / nejbližší seance v pásmu 3666.87–3696.29",
       "stop_loss": 3839.36,
       "take_profit": 3516.44,
-      "rr": 1.0,
+      "rr": 1.05,
       "pe": "",
       "pb": "",
       "discount_pct": 8.0,
-      "reason": "čerstvá data, režim BEAR_TREND, RSI14 51.0, R:R 1.0"
+      "reason": "čerstvá data, režim BEAR_TREND, RSI14 51.0, R:R 1.05"
     },
     {
       "symbol": "EUR/USD",
@@ -295,11 +295,11 @@
       "entry_timing": "Dnes / nejbližší seance v pásmu 1.0668–1.0754",
       "stop_loss": 1.0808,
       "take_profit": 1.0592,
-      "rr": 1.0,
+      "rr": 1.22,
       "pe": "",
       "pb": "",
       "discount_pct": "",
-      "reason": "čerstvá data, režim BEAR_TREND, RSI14 31.5, R:R 1.0"
+      "reason": "čerstvá data, režim BEAR_TREND, RSI14 31.5, R:R 1.22"
     },
     {
       "symbol": "DXY",
