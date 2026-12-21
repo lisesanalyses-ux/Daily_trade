@@ -137,7 +137,7 @@
           <thead>
             <tr>
               <th>Aktivum</th><th>Signál</th><th>Vstupní zóna</th><th>Kdy vstoupit</th>
-              <th>SL</th><th>TP</th><th>R:R</th><th>Skóre</th>
+              <th>SL</th><th>TP</th><th>R:R</th><th>P/E</th><th>P/B</th><th>Sleva %</th><th>Skóre</th>
             </tr>
           </thead>
           <tbody>
@@ -150,6 +150,9 @@
                 <td>${esc(s.stop_loss || '—')}</td>
                 <td>${esc(s.take_profit || '—')}</td>
                 <td>${esc(s.rr || '—')}</td>
+                <td>${esc(s.pe || '—')}</td>
+                <td>${esc(s.pb || '—')}</td>
+                <td>${esc(s.discount_pct || '—')}</td>
                 <td>${esc(s.score)}</td>
               </tr>
             `).join('')}
