@@ -34,7 +34,7 @@
       padding: 12px 14px;
     }
     .signal-card.opp { border-left-color: #22c55e; }
-    .signal-top { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+    .signal-top { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; }
     .badge { display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: 0.75rem; font-weight: 600; }
     .badge-buy { background: #16a34a; color: #fff; }
     .badge-val { background: #0284c7; color: #fff; }
@@ -46,8 +46,9 @@
       border-radius: 8px; padding: 6px 12px; cursor: pointer;
     }
     button.active { background: #0284c7; border-color: #38bdf8; color: #fff; }
+    .table-wrap { overflow-x: auto; }
     table { width: 100%; border-collapse: collapse; margin-top: 12px; font-size: 0.9rem; }
-    th, td { border-bottom: 1px solid #334155; padding: 8px 10px; text-align: left; }
+    th, td { border-bottom: 1px solid #334155; padding: 8px 10px; text-align: left; white-space: nowrap; }
     th { color: #94a3b8; font-size: 0.82rem; }
     .colophon { margin-top: 16px; font-size: 0.8rem; color: #94a3b8; }
   </style>
@@ -78,7 +79,7 @@
 
     <div class="card">
       <h2 style="margin:0 0 8px;">Přehledová tabulka</h2>
-      <div id="table-wrap"></div>
+      <div id="table-wrap" class="table-wrap"></div>
     </div>
 
     <div class="colophon">Texty a vizuální prvky vznikly ve spolupráci s Gemini AI.</div>
@@ -116,6 +117,7 @@
             <strong>${esc(s.symbol)}</strong>
             <div>
               <span class="badge ${s.opportunity ? 'badge-buy' : 'badge-wait'}">${esc(s.action)}</span>
+              ${s.quality ? `<span class="badge badge-wait">${esc(s.quality)}</span>` : ''}
               ${s.undervalued ? '<span class="badge badge-val">VALUE</span>' : ''}
             </div>
           </div>
@@ -136,7 +138,7 @@
         <table>
           <thead>
             <tr>
-              <th>Aktivum</th><th>Signál</th><th>Vstupní zóna</th><th>Kdy vstoupit</th>
+              <th>Aktivum</th><th>Signál</th><th>Kvalita</th><th>Vstupní zóna</th><th>Kdy vstoupit</th>
               <th>SL</th><th>TP</th><th>R:R</th><th>P/E</th><th>P/B</th><th>Sleva %</th><th>Skóre</th>
             </tr>
           </thead>
@@ -145,6 +147,7 @@
               <tr>
                 <td><strong>${esc(s.symbol)}</strong></td>
                 <td>${esc(s.action)}</td>
+                <td>${esc(s.quality || '—')}</td>
                 <td>${esc(s.entry_zone)}</td>
                 <td>${esc(s.entry_timing)}</td>
                 <td>${esc(s.stop_loss || '—')}</td>
