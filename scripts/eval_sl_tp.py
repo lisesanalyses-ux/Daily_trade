@@ -132,7 +132,6 @@ def allocate_position_r(signals: list[dict[str, Any]]) -> dict[str, Any]:
     """
     basket_totals: dict[str, float] = {k: 0.0 for k in BASKET_CAPS_R}
 
-    # Krok 1 & 2: strop na koš (seřadíme prioritně, aby lepší R:R v koši dostalo přednost)
     indexed_active = [
         (idx, s)
         for idx, s in enumerate(signals)
@@ -159,7 +158,6 @@ def allocate_position_r(signals: list[dict[str, Any]]) -> dict[str, Any]:
             existing = str(s.get("risk_note") or "")
             s["risk_note"] = f"{existing} (kráceno stropem koše {cap:.1f}R)".strip()
 
-    # Krok 3: celkový denní strop
     total_r = round(sum(float(s.get("position_r") or 0.0) for s in signals), 2)
     if total_r > DAILY_TOTAL_CAP_R and total_r > 0:
         scale = DAILY_TOTAL_CAP_R / total_r
@@ -186,7 +184,6 @@ def allocate_position_r(signals: list[dict[str, Any]]) -> dict[str, Any]:
                 existing = str(s.get("risk_note") or "")
                 s["risk_note"] = f"{existing} (škálováno denním stropem {DAILY_TOTAL_CAP_R:.1f}R)".strip()
 
-    # Úklid interního klíče a přepočet souhrnu po koších
     final_basket_totals: dict[str, float] = {}
     for s in signals:
         s.pop("_raw_r", None)
@@ -400,4 +397,51 @@ def main() -> None:
 
     latest_snap = snaps[-1]
     df = pd.read_csv(latest_snap, sep=None, engine="python")
-    df = df.astype
+    df = df.astype(object).where(pd.notna(df), "")
+
+    signals: list[dict[str, Any]] = []
+    rows: list[dict[str, Any]] = []
+    for _, r in df.iterrows():
+        row_dict = r.to_dict()
+        row_dict["_source_file"] = latest_snap.name
+        sig, row_obj = build_signal(row_dict)
+        signals.append(sig)
+        rows.append(row_obj)
+
+    risk_budget = allocate_position_r(signals)
+    by_symbol = {s["symbol"]: s for s in signals}
+    for r_obj in rows:
+        src = by_symbol.get(r_obj["symbol"])
+        if src:
+            r_obj["position_r"] = src["position_r"]
+            r_obj["risk_note"] = src["risk_note"]
+
+    opportunities_count = sum(1 for s in signals if bool(s.get("opportunity")))
+    undervalued_count = sum(1 for s in signals if bool(s.get("undervalued")))
+
+    payload = {
+        "updated_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+        "source_file": latest_snap.name,
+        "opportunities_count": opportunities_count,
+        "undervalued_count": undervalued_count,
+        "undervalued_rule": {
+            "discount_pct_min": UNDERVALUED_DISCOUNT_MIN,
+            "pe_max": UNDERVALUED_PE_MAX,
+            "pb_max": UNDERVALUED_PB_MAX,
+        },
+        "risk_budget": risk_budget,
+        "signals": signals,
+        "rows": rows,
+    }
+
+    OUT_JSON.parent.mkdir(parents=True, exist_ok=True)
+    OUT_JSON.write_text(json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8")
+    print(
+        f"Vygenerováno {OUT_JSON} z {latest_snap.name}: "
+        f"{opportunities_count} aktivních, {undervalued_count} podhodnocených, "
+        f"alokováno {risk_budget['planned_total_r']}/{risk_budget['daily_cap_r']} R."
+    )
+
+
+if __name__ == "__main__":
+    main()
