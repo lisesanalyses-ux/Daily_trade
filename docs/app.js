@@ -6,6 +6,14 @@
   const UNDERVALUED_PE_MAX = 15;
   const UNDERVALUED_PB_MAX = 2;
 
+  const BASKET_FALLBACK_LABELS = {
+    crypto: "Krypto / rizikové beta",
+    usd_macro_short: "USD / makro-komoditní SHORT",
+    equities: "Akciový index",
+    macro_filter: "Makro filtry",
+    other: "Ostatní",
+  };
+
   function toNum(val) {
     if (val === null || val === undefined || val === "" || val === "—") return null;
     const n = Number(String(val).replace(",", ".").replace("%", "").trim());
@@ -16,6 +24,20 @@
     const n = toNum(val);
     if (n === null) return "—";
     return `${decimals !== null ? n.toFixed(decimals) : n}${suffix}`;
+  }
+
+  function fmtR(item) {
+    const r = toNum(item.position_r);
+    if (r === null) return "0.00R";
+    return `${r.toFixed(2)}R`;
+  }
+
+  function getBasketLabel(item) {
+    if (item.basket_label && String(item.basket_label).trim() !== "") {
+      return String(item.basket_label).trim();
+    }
+    const key = String(item.basket || "").trim().toLowerCase();
+    return BASKET_FALLBACK_LABELS[key] || (key || "—");
   }
 
   function esc(val) {
@@ -69,6 +91,12 @@
     const macro = isMacro(item);
     const badge = getDataBadge(item);
     const valueBadge = renderValueBadge(item);
+    const basketLabel = getBasketLabel(item);
+    const rText = fmtR(item);
+    const cap = toNum(item.basket_cap_r);
+    const riskTitle = esc(
+      item.risk_note || (cap !== null ? `Strop koše: ${cap.toFixed(1)}R` : "Doporučené riziko")
+    );
 
     return `
       <article class="signal-card ${macro ? "is-filtered" : "is-active"}">
@@ -87,13 +115,14 @@
         </div>
         <div class="card-metrics">
           <div class="metric"><span class="metric-label">R:R</span><strong class="metric-val">${esc(fmt(item.rr, "", 2))}</strong></div>
+          <div class="metric" title="${riskTitle}"><span class="metric-label">Velikost R</span><strong class="metric-val">${esc(rText)}</strong></div>
           <div class="metric"><span class="metric-label">Skóre</span><strong class="metric-val">${esc(fmt(item.score, "", 0))}</strong></div>
           <div class="metric"><span class="metric-label">P/E</span><strong class="metric-val">${esc(fmt(item.pe, "", 1))}</strong></div>
           <div class="metric"><span class="metric-label">P/B</span><strong class="metric-val">${esc(fmt(item.pb, "", 2))}</strong></div>
           <div class="metric"><span class="metric-label">Sleva %</span><strong class="metric-val">${esc(fmt(item.discount_pct, "%", 0))}</strong></div>
         </div>
         <p class="card-when">Kdy: ${esc(badge.when)}</p>
-        <p class="card-meta">Režim: ${esc(item.status || "—")} · Fresh: ${item.fresh === false ? "false" : "true"}</p>
+        <p class="card-meta">Koš: ${esc(basketLabel)} · Režim: ${esc(item.status || "—")} · Fresh: ${item.fresh === false ? "false" : "true"}</p>
       </article>
     `;
   }
@@ -102,6 +131,9 @@
     const macro = isMacro(item);
     const badge = getDataBadge(item);
     const undervalued = isUndervalued(item);
+    const basketLabel = getBasketLabel(item);
+    const rText = fmtR(item);
+    const riskTitle = esc(item.risk_note || "Doporučené riziko");
     const quality = macro
       ? "FILTR"
       : undervalued
@@ -111,6 +143,8 @@
     return `
       <tr class="${macro ? "row-filtered" : "row-active"}">
         <td><strong>${esc(item.symbol)}</strong></td>
+        <td>${esc(basketLabel)}</td>
+        <td title="${riskTitle}"><strong>${esc(rText)}</strong></td>
         <td>${esc(item.action || (macro ? "FILTR / NEOBCHODOVAT" : `VSTUP ${item.side || ""}`))}</td>
         <td><span class="badge ${badge.cls}">${esc(badge.text)}</span></td>
         <td>${esc(item.entry_zone || fmt(item.price))}</td>
@@ -125,6 +159,28 @@
         <td>${esc(quality)}</td>
       </tr>
     `;
+  }
+
+  function renderRiskBudget(data, signals) {
+    const el = document.getElementById("risk-budget");
+    if (!el) return;
+
+    const rb = data.risk_budget;
+    const planned = rb && toNum(rb.planned_total_r) !== null
+      ? toNum(rb.planned_total_r)
+      : signals.reduce((acc, s) => acc + (toNum(s.position_r) || 0), 0);
+    const cap = rb && toNum(rb.daily_cap_r) !== null ? toNum(rb.daily_cap_r) : 2.5;
+
+    const basketsHtml = Array.isArray(rb?.baskets) && rb.baskets.length
+      ? rb.baskets
+          .map(
+            (b) =>
+              `<span class="basket-pill">${esc(b.label || b.basket)}: <strong>${Number(b.allocated_r || 0).toFixed(2)}R</strong> / ${Number(b.cap_r || 0).toFixed(1)}R</span>`
+          )
+          .join(" ")
+      : "";
+
+    el.innerHTML = `Rozpočet rizika: <strong>${planned.toFixed(2)}R</strong> / ${cap.toFixed(1)}R${basketsHtml ? ` · ${basketsHtml}` : ""}`;
   }
 
   async function init() {
@@ -152,6 +208,7 @@
     setText("kpi-undervalued", undervaluedCount);
     setText("kpi-total", signals.length);
     setText("kpi-filters", `${macroCount} makro / ${staleCount} stale`);
+    renderRiskBudget(data, signals);
 
     let filter = "all";
     const draw = () => {
