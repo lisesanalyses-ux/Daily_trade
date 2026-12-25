@@ -82,11 +82,14 @@ jobs:
               print("::warning::Žádná položka nemá fresh=true (pravděpodobný výpadek zdroje nebo fallback).")
           EOF
 
+      - name: Vyhodnotit výsledky signálů
+        run: python scripts/evaluate_outcomes.py
+
       - name: Commitnout a pushnout změny
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add data_logs/ docs/data.json
+          git add data_logs/ docs/data.json docs/performance.json
           if git diff --cached --quiet; then
             echo "Žádné změny k uložení."
           else
