@@ -1,0 +1,96 @@
+:root {
+  --bg: #0e131b;
+  --panel: #161e2b;
+  --panel-border: #283548;
+  --text: #e6edf7;
+  --muted: #9fb0c7;
+  --accent: #4da3ff;
+}
+
+* { box-sizing: border-box; }
+
+body {
+  margin: 0;
+  font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+  background: var(--bg);
+  color: var(--text);
+  padding: 24px;
+}
+
+.badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 3px 8px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  white-space: nowrap;
+}
+
+.badge-fresh { background: #163b2b; color: #7ee2a8; border: 1px solid #266449; }
+.badge-macro { background: #3b3114; color: #f6c963; border: 1px solid #755e22; }
+.badge-stale { background: #431b22; color: #ff8b9c; border: 1px solid #7d2d3a; }
+.badge-value { background: #1b2f4d; color: #8ec5ff; border: 1px solid #2f588f; }
+
+.cards-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(310px, 1fr));
+  gap: 16px;
+  margin-top: 16px;
+}
+
+.signal-card {
+  background: var(--panel);
+  border: 1px solid var(--panel-border);
+  border-radius: 12px;
+  padding: 16px;
+}
+
+.signal-card.is-filtered { opacity: 0.85; }
+
+.card-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 8px;
+}
+
+.card-head h3 { margin: 0; font-size: 18px; }
+.card-badges { display: flex; gap: 6px; flex-wrap: wrap; }
+.card-signal-line { margin: 8px 0 12px; font-weight: 700; color: var(--accent); }
+
+.card-levels,
+.card-metrics {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  margin-bottom: 10px;
+}
+
+.card-metrics { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+
+.card-levels > div,
+.metric {
+  background: rgba(255, 255, 255, 0.03);
+  border-radius: 8px;
+  padding: 8px;
+}
+
+.card-levels span,
+.metric-label { display: block; font-size: 11px; color: var(--muted); }
+
+.card-when,
+.card-meta { margin: 6px 0 0; font-size: 12px; color: var(--muted); }
+
+.table-wrap { overflow-x: auto; margin-top: 16px; }
+table { width: 100%; border-collapse: collapse; background: var(--panel); }
+th, td {
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--panel-border);
+  text-align: left;
+  font-size: 13px;
+  white-space: nowrap;
+}
+th { color: var(--muted); font-weight: 600; }
+.row-filtered td { color: var(--muted); }
