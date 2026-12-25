@@ -14,6 +14,22 @@ UNDERVALUED_DISCOUNT_MIN = 15.0
 UNDERVALUED_PE_MAX = 15.0
 UNDERVALUED_PB_MAX = 2.0
 
+DAILY_TOTAL_CAP_R = 2.5
+BASKET_CAPS_R: dict[str, float] = {
+    "crypto": 1.0,
+    "usd_macro_short": 1.5,
+    "equities": 1.0,
+    "macro_filter": 0.0,
+    "other": 0.5,
+}
+BASKET_LABELS: dict[str, str] = {
+    "crypto": "Krypto / rizikové beta",
+    "usd_macro_short": "USD / makro-komoditní SHORT",
+    "equities": "Akciový index",
+    "macro_filter": "Makro filtry",
+    "other": "Ostatní",
+}
+
 
 def _to_bool(val: Any) -> bool:
     if isinstance(val, bool):
@@ -56,6 +72,144 @@ def evaluate_undervalued(
         )
 
     return (len(reasons) > 0, "; ".join(reasons))
+
+
+def classify_basket(symbol: str, side: str, is_macro: bool) -> str:
+    if is_macro or side == "WAIT":
+        return "macro_filter"
+
+    sym = symbol.strip().upper()
+    if "BTC" in sym or "BITCOIN" in sym or "ETH" in sym:
+        return "crypto"
+    if "S&P" in sym or "SPX" in sym or "NASDAQ" in sym or "NDX" in sym:
+        return "equities"
+    if side == "SHORT" and (
+        "OIL" in sym or "CRUDE" in sym or "GOLD" in sym or "XAU" in sym or "EUR/USD" in sym
+    ):
+        return "usd_macro_short"
+    return "other"
+
+
+def _base_r_for_signal(
+    symbol: str,
+    side: str,
+    rr: float | None,
+    undervalued: bool,
+    basket: str,
+    opportunity: bool,
+) -> tuple[float, str]:
+    if not opportunity or basket == "macro_filter":
+        return 0.0, "Makro filtr / neobchodovat"
+
+    sym = symbol.strip().upper()
+
+    if basket == "usd_macro_short":
+        if "EUR/USD" in sym:
+            return 0.75, "Nejlepší R:R v USD SHORT koši"
+        if "GOLD" in sym or "XAU" in sym:
+            return 0.50, "Střední R:R v USD SHORT koši"
+        if "OIL" in sym or "CRUDE" in sym:
+            note = "Taktický SHORT proti VALUE" if undervalued else "Taktický SHORT v USD koši"
+            return 0.25, note
+        return 0.25, "Doplňkový USD SHORT koš"
+
+    if basket == "crypto":
+        return 0.50, "Krypto koš (vyšší volatilita, škáluje se dle denního stropu)"
+
+    if basket == "equities":
+        if rr is not None and rr >= 1.6:
+            return 0.50, "Akciový koš (hlídat gap při otevření)"
+        return 0.25, "Konzervativní start akciového koše"
+
+    return 0.25, "Základní alokace mimo hlavní koše"
+
+
+def allocate_position_r(signals: list[dict[str, Any]]) -> dict[str, Any]:
+    """
+    1. Přiřadí každému signálu hrubé R.
+    2. Omezí součet v každém koši na BASKET_CAPS_R[basket].
+    3. Omezí celkový denní součet na DAILY_TOTAL_CAP_R (priorita: vyšší position_r, pak vyšší rr/score).
+    """
+    basket_totals: dict[str, float] = {k: 0.0 for k in BASKET_CAPS_R}
+
+    # Krok 1 & 2: strop na koš (seřadíme prioritně, aby lepší R:R v koši dostalo přednost)
+    indexed_active = [
+        (idx, s)
+        for idx, s in enumerate(signals)
+        if bool(s.get("opportunity")) and s.get("basket") != "macro_filter"
+    ]
+    indexed_active.sort(
+        key=lambda pair: (
+            float(pair[1].get("_raw_r", 0.0)),
+            float(pair[1].get("rr") or 0.0),
+            float(pair[1].get("score") or 0.0),
+        ),
+        reverse=True,
+    )
+
+    for _, s in indexed_active:
+        basket = str(s.get("basket") or "other")
+        cap = BASKET_CAPS_R.get(basket, 0.5)
+        raw_r = float(s.get("_raw_r", 0.0))
+        remaining_basket = max(0.0, cap - basket_totals.get(basket, 0.0))
+        allocated = round(min(raw_r, remaining_basket), 2)
+        s["position_r"] = allocated
+        basket_totals[basket] = round(basket_totals.get(basket, 0.0) + allocated, 2)
+        if allocated < raw_r:
+            existing = str(s.get("risk_note") or "")
+            s["risk_note"] = f"{existing} (kráceno stropem koše {cap:.1f}R)".strip()
+
+    # Krok 3: celkový denní strop
+    total_r = round(sum(float(s.get("position_r") or 0.0) for s in signals), 2)
+    if total_r > DAILY_TOTAL_CAP_R and total_r > 0:
+        scale = DAILY_TOTAL_CAP_R / total_r
+        running = 0.0
+        active_sorted = sorted(
+            indexed_active,
+            key=lambda pair: (
+                float(pair[1].get("position_r") or 0.0),
+                float(pair[1].get("rr") or 0.0),
+            ),
+            reverse=True,
+        )
+        for i, (_, s) in enumerate(active_sorted):
+            cur = float(s.get("position_r") or 0.0)
+            if i < len(active_sorted) - 1:
+                scaled = round(cur * scale, 2)
+                if running + scaled > DAILY_TOTAL_CAP_R:
+                    scaled = round(max(0.0, DAILY_TOTAL_CAP_R - running), 2)
+                running = round(running + scaled, 2)
+            else:
+                scaled = round(max(0.0, DAILY_TOTAL_CAP_R - running), 2)
+            s["position_r"] = scaled
+            if scaled < cur:
+                existing = str(s.get("risk_note") or "")
+                s["risk_note"] = f"{existing} (škálováno denním stropem {DAILY_TOTAL_CAP_R:.1f}R)".strip()
+
+    # Úklid interního klíče a přepočet souhrnu po koších
+    final_basket_totals: dict[str, float] = {}
+    for s in signals:
+        s.pop("_raw_r", None)
+        b = str(s.get("basket") or "other")
+        final_basket_totals[b] = round(final_basket_totals.get(b, 0.0) + float(s.get("position_r") or 0.0), 2)
+
+    planned_total_r = round(sum(float(s.get("position_r") or 0.0) for s in signals), 2)
+    baskets_summary = [
+        {
+            "basket": k,
+            "label": BASKET_LABELS.get(k, k),
+            "cap_r": BASKET_CAPS_R.get(k, 0.5),
+            "allocated_r": final_basket_totals.get(k, 0.0),
+        }
+        for k in BASKET_CAPS_R
+        if final_basket_totals.get(k, 0.0) > 0 or k == "macro_filter"
+    ]
+
+    return {
+        "daily_cap_r": DAILY_TOTAL_CAP_R,
+        "planned_total_r": planned_total_r,
+        "baskets": baskets_summary,
+    }
 
 
 def _compute_score(
@@ -149,6 +303,11 @@ def build_signal(row: dict[str, Any]) -> tuple[dict[str, Any], dict[str, Any]]:
     else:
         entry_timing = "Vynechat (makro filtr)"
 
+    basket = classify_basket(symbol, side, is_macro)
+    basket_label = BASKET_LABELS.get(basket, basket)
+    basket_cap_r = BASKET_CAPS_R.get(basket, 0.5)
+    raw_r, risk_note = _base_r_for_signal(symbol, side, rr, undervalued, basket, opportunity)
+
     score = _compute_score(is_macro, fresh, rr, undervalued)
     now_iso = datetime.now(timezone.utc).isoformat(timespec="seconds")
     date_str = str(row.get("Datum_baru") or row.get("date") or now_iso[:10])
@@ -180,6 +339,12 @@ def build_signal(row: dict[str, Any]) -> tuple[dict[str, Any], dict[str, Any]]:
         "opportunity": opportunity,
         "undervalued": undervalued,
         "value_reason": value_reason,
+        "basket": basket,
+        "basket_label": basket_label,
+        "basket_cap_r": basket_cap_r,
+        "position_r": 0.0,
+        "risk_note": risk_note,
+        "_raw_r": raw_r,
         "fresh": fresh,
         "price": _round_price(symbol, price),
         "entry_zone": entry_zone,
@@ -207,6 +372,11 @@ def build_signal(row: dict[str, Any]) -> tuple[dict[str, Any], dict[str, Any]]:
         "opportunity": opportunity,
         "undervalued": undervalued,
         "value_reason": value_reason,
+        "basket": basket,
+        "basket_label": basket_label,
+        "basket_cap_r": basket_cap_r,
+        "position_r": 0.0,
+        "risk_note": risk_note,
         "action": action,
         "quality": quality,
         "score": score,
@@ -230,41 +400,4 @@ def main() -> None:
 
     latest_snap = snaps[-1]
     df = pd.read_csv(latest_snap, sep=None, engine="python")
-    df = df.astype(object).where(pd.notna(df), "")
-
-    signals: list[dict[str, Any]] = []
-    rows: list[dict[str, Any]] = []
-    for _, r in df.iterrows():
-        row_dict = r.to_dict()
-        row_dict["_source_file"] = latest_snap.name
-        sig, row_obj = build_signal(row_dict)
-        signals.append(sig)
-        rows.append(row_obj)
-
-    opportunities_count = sum(1 for s in signals if bool(s.get("opportunity")))
-    undervalued_count = sum(1 for s in signals if bool(s.get("undervalued")))
-
-    payload = {
-        "updated_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
-        "source_file": latest_snap.name,
-        "opportunities_count": opportunities_count,
-        "undervalued_count": undervalued_count,
-        "undervalued_rule": {
-            "discount_pct_min": UNDERVALUED_DISCOUNT_MIN,
-            "pe_max": UNDERVALUED_PE_MAX,
-            "pb_max": UNDERVALUED_PB_MAX,
-        },
-        "signals": signals,
-        "rows": rows,
-    }
-
-    OUT_JSON.parent.mkdir(parents=True, exist_ok=True)
-    OUT_JSON.write_text(json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8")
-    print(
-        f"Vygenerováno {OUT_JSON} z {latest_snap.name}: "
-        f"{opportunities_count} aktivních, {undervalued_count} podhodnocených."
-    )
-
-
-if __name__ == "__main__":
-    main()
+    df = df.astype
