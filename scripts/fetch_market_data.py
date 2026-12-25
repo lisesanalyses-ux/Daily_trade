@@ -103,6 +103,15 @@ ASSETS = [
     },
 ]
 
+FetchResult = tuple[
+    float | None,
+    float | None,
+    bool,
+    str,
+    str | None,
+    dict[str, float] | None,
+]
+
 
 def _http_get_text(url: str, timeout: int = 20) -> str:
     req = urllib.request.Request(
@@ -138,119 +147,165 @@ def _parse_bar_date(raw_date: str) -> datetime | None:
     return None
 
 
-def _fetch_stooq(ticker: str, now_utc: datetime) -> tuple[float | None, float | None, bool, str]:
+def _safe_float(val: object) -> float | None:
+    if val in (None, "", "—"):
+        return None
+    try:
+        return float(val)
+    except (TypeError, ValueError):
+        return None
+
+
+def _fetch_stooq(ticker: str, now_utc: datetime) -> FetchResult:
     url = f"https://stooq.com/q/d/l/?s={ticker}&i=d"
     txt = _http_get_text(url)
     lines = [ln for ln in txt.splitlines() if ln and not ln.startswith("Date,")]
     if not lines:
         snippet = " ".join(txt.strip().split())[:120]
-        return None, None, False, f"prázdná odpověď Stooq ({snippet})"
+        return None, None, False, f"prázdná odpověď Stooq ({snippet})", None, None
 
-    parsed: list[tuple[datetime | None, float]] = []
+    parsed: list[tuple[datetime | None, dict[str, float]]] = []
     for ln in lines[-90:]:
         parts = ln.split(",")
         if len(parts) >= 5:
-            try:
-                close_val = float(parts[4])
-            except ValueError:
+            close_val = _safe_float(parts[4])
+            if close_val is None:
                 continue
+            open_val = _safe_float(parts[1]) if len(parts) > 1 else close_val
+            high_val = _safe_float(parts[2]) if len(parts) > 2 else close_val
+            low_val = _safe_float(parts[3]) if len(parts) > 3 else close_val
             dt = _parse_bar_date(parts[0])
-            parsed.append((dt, close_val))
+            parsed.append(
+                (
+                    dt,
+                    {
+                        "open": open_val if open_val is not None else close_val,
+                        "high": high_val if high_val is not None else close_val,
+                        "low": low_val if low_val is not None else close_val,
+                        "close": close_val,
+                    },
+                )
+            )
 
     if not parsed:
         snippet = " ".join(lines[0].strip().split())[:120]
-        return None, None, False, f"chybí platné zavírací ceny ({snippet})"
+        return None, None, False, f"chybí platné zavírací ceny ({snippet})", None, None
 
-    closes = pd.Series([p[1] for p in parsed], dtype="float64")
-    last_dt, last_price = parsed[-1]
+    closes = pd.Series([p[1]["close"] for p in parsed], dtype="float64")
+    last_dt, last_ohlc = parsed[-1]
+    last_price = last_ohlc["close"]
     rsi = _rsi14(closes)
+    bar_date = last_dt.date().isoformat() if last_dt else None
 
     if last_dt is None:
-        return last_price, rsi, False, "neznámé datum posledního baru"
+        return last_price, rsi, False, "neznámé datum posledního baru", None, last_ohlc
 
     age_days = (now_utc.date() - last_dt.date()).days
     if age_days < 0:
-        return last_price, rsi, False, "datum baru v budoucnu"
+        return last_price, rsi, False, "datum baru v budoucnu", bar_date, last_ohlc
     if age_days > MAX_STALE_DAYS_MARKET:
-        return last_price, rsi, False, f"bar starý {age_days} dní ({last_dt.date()})"
+        return last_price, rsi, False, f"bar starý {age_days} dní ({bar_date})", bar_date, last_ohlc
 
-    return last_price, rsi, True, f"stooq bar {last_dt.date()}"
+    return last_price, rsi, True, f"stooq bar {bar_date}", bar_date, last_ohlc
 
 
-def _fetch_yahoo_chart(ticker: str, now_utc: datetime) -> tuple[float | None, float | None, bool, str]:
+def _fetch_yahoo_chart(ticker: str, now_utc: datetime) -> FetchResult:
     encoded = urllib.parse.quote(ticker, safe="")
     url = f"https://query1.finance.yahoo.com/v8/finance/chart/{encoded}?range=3mo&interval=1d"
     payload = json.loads(_http_get_text(url))
     result = ((payload.get("chart") or {}).get("result") or [None])[0]
     if not result:
-        return None, None, False, "prázdná odpověď Yahoo"
+        return None, None, False, "prázdná odpověď Yahoo", None, None
 
     timestamps = result.get("timestamp") or []
     quote = (((result.get("indicators") or {}).get("quote")) or [{}])[0]
+    opens_raw = quote.get("open") or []
+    highs_raw = quote.get("high") or []
+    lows_raw = quote.get("low") or []
     closes_raw = quote.get("close") or []
 
-    pairs: list[tuple[int, float]] = []
-    for ts, c in zip(timestamps, closes_raw):
-        if ts is not None and c is not None:
-            try:
-                pairs.append((int(ts), float(c)))
-            except (TypeError, ValueError):
-                continue
+    pairs: list[tuple[int, dict[str, float]]] = []
+    for i, (ts, c) in enumerate(zip(timestamps, closes_raw)):
+        close_val = _safe_float(c)
+        if ts is None or close_val is None:
+            continue
+        open_val = _safe_float(opens_raw[i]) if i < len(opens_raw) else close_val
+        high_val = _safe_float(highs_raw[i]) if i < len(highs_raw) else close_val
+        low_val = _safe_float(lows_raw[i]) if i < len(lows_raw) else close_val
+        pairs.append(
+            (
+                int(ts),
+                {
+                    "open": open_val if open_val is not None else close_val,
+                    "high": high_val if high_val is not None else close_val,
+                    "low": low_val if low_val is not None else close_val,
+                    "close": close_val,
+                },
+            )
+        )
 
     if not pairs:
-        return None, None, False, "chybí zavírací ceny Yahoo"
+        return None, None, False, "chybí zavírací ceny Yahoo", None, None
 
-    closes = pd.Series([p[1] for p in pairs], dtype="float64")
+    closes = pd.Series([p[1]["close"] for p in pairs], dtype="float64")
     last_dt = datetime.fromtimestamp(pairs[-1][0], tz=timezone.utc)
+    last_ohlc = pairs[-1][1]
+    last_price = last_ohlc["close"]
     rsi = _rsi14(closes)
+    bar_date = last_dt.date().isoformat()
     age_days = (now_utc.date() - last_dt.date()).days
 
     if age_days < 0:
-        return float(closes.iloc[-1]), rsi, False, "datum Yahoo v budoucnu"
+        return last_price, rsi, False, "datum Yahoo v budoucnu", bar_date, last_ohlc
     if age_days > MAX_STALE_DAYS_MARKET:
-        return float(closes.iloc[-1]), rsi, False, f"yahoo bar starý {age_days} dní ({last_dt.date()})"
+        return last_price, rsi, False, f"yahoo bar starý {age_days} dní ({bar_date})", bar_date, last_ohlc
 
-    return float(closes.iloc[-1]), rsi, True, f"yahoo bar {last_dt.date()}"
+    return last_price, rsi, True, f"yahoo bar {bar_date}", bar_date, last_ohlc
 
 
-def _fetch_frankfurter_eurusd(now_utc: datetime) -> tuple[float | None, float | None, bool, str]:
+def _fetch_frankfurter_eurusd(now_utc: datetime) -> FetchResult:
     url = "https://api.frankfurter.app/latest?from=EUR&to=USD"
     data = json.loads(_http_get_text(url))
     rate = (data.get("rates") or {}).get("USD")
     date_raw = data.get("date")
     if rate is None or not date_raw:
-        return None, None, False, "neplatná odpověď Frankfurter"
+        return None, None, False, "neplatná odpověď Frankfurter", None, None
 
     last_dt = _parse_bar_date(str(date_raw))
     price = float(rate)
+    ohlc = {"open": price, "high": price, "low": price, "close": price}
     if last_dt is None:
-        return price, None, False, "neznámé datum Frankfurter"
+        return price, None, False, "neznámé datum Frankfurter", None, ohlc
 
+    bar_date = last_dt.date().isoformat()
     age_days = (now_utc.date() - last_dt.date()).days
     if age_days > MAX_STALE_DAYS_MARKET:
-        return price, None, False, f"frankfurter starý {age_days} dní ({last_dt.date()})"
+        return price, None, False, f"frankfurter starý {age_days} dní ({bar_date})", bar_date, ohlc
 
-    return price, None, True, f"frankfurter {last_dt.date()}"
+    return price, None, True, f"frankfurter {bar_date}", bar_date, ohlc
 
 
-def _fetch_coingecko(coin_id: str, now_utc: datetime) -> tuple[float | None, float | None, bool, str]:
+def _fetch_coingecko(coin_id: str, now_utc: datetime) -> FetchResult:
     url = f"https://api.coingecko.com/api/v3/coins/{coin_id}/market_chart?vs_currency=usd&days=30&interval=daily"
     data = json.loads(_http_get_text(url))
     prices_raw = data.get("prices", [])
     valid = [p for p in prices_raw if isinstance(p, list) and len(p) == 2]
     if not valid:
-        return None, None, False, "prázdná odpověď CoinGecko"
+        return None, None, False, "prázdná odpověď CoinGecko", None, None
 
     closes = pd.Series([float(p[1]) for p in valid], dtype="float64")
     last_ts_ms = float(valid[-1][0])
     last_dt = datetime.fromtimestamp(last_ts_ms / 1000.0, tz=timezone.utc)
+    price = float(closes.iloc[-1])
+    ohlc = {"open": price, "high": price, "low": price, "close": price}
     rsi = _rsi14(closes)
+    bar_date = last_dt.date().isoformat()
 
     age_days = (now_utc - last_dt).total_seconds() / 86400.0
     if age_days > MAX_STALE_DAYS_CRYPTO:
-        return float(closes.iloc[-1]), rsi, False, f"data stará {age_days:.1f} dne"
+        return price, rsi, False, f"data stará {age_days:.1f} dne", bar_date, ohlc
 
-    return float(closes.iloc[-1]), rsi, True, f"coingecko utc {last_dt.date()}"
+    return price, rsi, True, f"coingecko utc {bar_date}", bar_date, ohlc
 
 
 def _load_fallback_map(logs_dir: Path) -> dict[str, dict]:
@@ -277,6 +332,15 @@ def _effective_tp_pct(cfg: dict) -> float:
     return round(max(tp_pct, min_tp_pct), 4)
 
 
+def _save_ohlc_snapshot(logs_dir: Path, day_tag: str, rows: list[dict]) -> Path:
+    out_file = logs_dir / f"ohlc_{day_tag}.csv"
+    df = pd.DataFrame(rows)
+    cols = ["symbol", "date", "open", "high", "low", "close", "source_type"]
+    df = df[[c for c in cols if c in df.columns]]
+    df.to_csv(out_file, index=False)
+    return out_file
+
+
 def fetch_market_data(logs_dir: Path = Path("data_logs")) -> Path:
     logs_dir.mkdir(parents=True, exist_ok=True)
     now = datetime.now(timezone.utc)
@@ -286,51 +350,58 @@ def fetch_market_data(logs_dir: Path = Path("data_logs")) -> Path:
 
     fallback = _load_fallback_map(logs_dir)
     records = []
+    ohlc_rows = []
 
     for cfg in ASSETS:
         sym = cfg["symbol"]
         price = None
         rsi = None
         is_fresh = False
+        bar_date = None
+        ohlc = None
         notes: list[str] = []
 
         if cfg.get("coingecko"):
             try:
-                price, rsi, is_fresh, note = _fetch_coingecko(cfg["coingecko"], now)
+                price, rsi, is_fresh, note, bar_date, ohlc = _fetch_coingecko(cfg["coingecko"], now)
                 notes.append(note)
             except Exception as exc:
                 notes.append(f"coingecko chyba: {exc}")
         else:
             if cfg.get("stooq"):
                 try:
-                    p, r, ok, note = _fetch_stooq(cfg["stooq"], now)
+                    p, r, ok, note, bd, o = _fetch_stooq(cfg["stooq"], now)
                     notes.append(note)
                     if p is not None:
-                        price, rsi, is_fresh = p, r, ok
+                        price, rsi, is_fresh, bar_date, ohlc = p, r, ok, bd, o
                 except Exception as exc:
                     notes.append(f"stooq chyba: {exc}")
 
             if not is_fresh and cfg.get("yahoo"):
                 try:
-                    p, r, ok, note = _fetch_yahoo_chart(cfg["yahoo"], now)
+                    p, r, ok, note, bd, o = _fetch_yahoo_chart(cfg["yahoo"], now)
                     notes.append(note)
                     if p is not None and (ok or price is None):
                         price = p
                         if r is not None:
                             rsi = r
                         is_fresh = ok
+                        bar_date = bd or bar_date
+                        ohlc = o or ohlc
                 except Exception as exc:
                     notes.append(f"yahoo chyba: {exc}")
 
             if not is_fresh and cfg.get("frankfurter"):
                 try:
-                    p, r, ok, note = _fetch_frankfurter_eurusd(now)
+                    p, r, ok, note, bd, o = _fetch_frankfurter_eurusd(now)
                     notes.append(note)
                     if p is not None and (ok or price is None):
                         price = p
                         if r is not None:
                             rsi = r
                         is_fresh = ok
+                        bar_date = bd or bar_date
+                        ohlc = o or ohlc
                 except Exception as exc:
                     notes.append(f"frankfurter chyba: {exc}")
 
@@ -376,6 +447,7 @@ def fetch_market_data(logs_dir: Path = Path("data_logs")) -> Path:
         records.append({
             "Aktivum": sym,
             "Datum_dat": date_str,
+            "Datum_baru": bar_date or "",
             "Kos": regime,
             "Cerstva_data": fresh_flag,
             "Cena": round(price, 5) if price is not None else "",
@@ -389,8 +461,25 @@ def fetch_market_data(logs_dir: Path = Path("data_logs")) -> Path:
             "Sleva_pct": cfg["discount"],
         })
 
+        if price is not None:
+            has_real_ohlc = (
+                ohlc is not None
+                and not used_fallback
+                and not (ohlc["high"] == ohlc["low"] == ohlc["close"])
+            )
+            ohlc_rows.append({
+                "symbol": sym,
+                "date": bar_date or date_str,
+                "open": round(ohlc["open"], 5) if ohlc else round(price, 5),
+                "high": round(ohlc["high"], 5) if ohlc else round(price, 5),
+                "low": round(ohlc["low"], 5) if ohlc else round(price, 5),
+                "close": round(price, 5),
+                "source_type": "OHLC" if has_real_ohlc else "CLOSE_ONLY",
+            })
+
     pd.DataFrame(records).to_csv(out_file, index=False)
-    print(f"Zapsáno {len(records)} položek do {out_file}")
+    ohlc_file = _save_ohlc_snapshot(logs_dir, day_tag, ohlc_rows)
+    print(f"Zapsáno {len(records)} položek do {out_file} a {len(ohlc_rows)} řádků do {ohlc_file}")
     return out_file
 
 
