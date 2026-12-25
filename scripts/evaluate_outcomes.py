@@ -130,7 +130,47 @@ def append_new_signals(rows: list[dict[str, str]]) -> int:
     return added
 
 
-def evaluate_open_rows(rows: list[dict[str, str]], latest_prices: dict[str, dict[str, float]]) -> None:
+def load_latest_ohlc() -> dict[str, dict[str, Any]]:
+    ohlc_files = sorted(Path("data_logs").glob("ohlc_*.csv"))
+    if not ohlc_files:
+        return {}
+
+    latest_path = ohlc_files[-1]
+    latest_prices: dict[str, dict[str, Any]] = {}
+
+    with latest_path.open(encoding="utf-8", newline="") as f:
+        for row in csv.DictReader(f):
+            symbol = str(row.get("symbol") or row.get("Aktivum") or "").strip()
+            if not symbol:
+                continue
+            close = to_float(row.get("close"))
+            if close is None:
+                continue
+            open_px = to_float(row.get("open"))
+            high = to_float(row.get("high"))
+            low = to_float(row.get("low"))
+            bar_date = str(row.get("date") or "").strip()
+            source_type = str(row.get("source_type") or "CLOSE_ONLY").strip().upper()
+            latest_prices[symbol] = {
+                "date": bar_date,
+                "open": open_px if open_px is not None else close,
+                "high": high if high is not None else max(close, open_px or close),
+                "low": low if low is not None else min(close, open_px or close),
+                "close": close,
+                "source_type": source_type,
+            }
+
+    return latest_prices
+
+
+def _append_note(row: dict[str, str], note: str) -> None:
+    existing = [x.strip() for x in (row.get("notes") or "").split(";") if x.strip()]
+    if note not in existing:
+        existing.append(note)
+        row["notes"] = "; ".join(existing)
+
+
+def evaluate_open_rows(rows: list[dict[str, str]], latest_prices: dict[str, dict[str, Any]]) -> None:
     today = datetime.now(timezone.utc).date()
 
     for row in rows:
@@ -151,16 +191,19 @@ def evaluate_open_rows(rows: list[dict[str, str]], latest_prices: dict[str, dict
         side = row.get("side")
 
         if bar is not None:
-            low = bar["low"]
-            high = bar["high"]
-            close = bar["close"]
+            low = float(bar["low"])
+            high = float(bar["high"])
+            close = float(bar["close"])
+            bar_date = str(bar.get("date") or today.isoformat())
+            if str(bar.get("source_type") or "") == "CLOSE_ONLY":
+                _append_note(row, "CLOSE_ONLY_FALLBACK")
 
             touched_zone = True
             if entry_low is not None and entry_high is not None:
                 touched_zone = low <= entry_high and high >= entry_low
 
             if touched_zone and not row.get("filled_date"):
-                row["filled_date"] = today.isoformat()
+                row["filled_date"] = bar_date
 
             if row.get("filled_date") and sl is not None and tp is not None:
                 if side == "LONG":
@@ -168,18 +211,18 @@ def evaluate_open_rows(rows: list[dict[str, str]], latest_prices: dict[str, dict
                     hit_tp = high >= tp
                     if hit_sl and hit_tp:
                         row["status"] = "HIT_SL"
-                        row["closed_date"] = today.isoformat()
+                        row["closed_date"] = bar_date
                         row["exit_price"] = str(sl)
                         row["realized_r"] = "-1.0"
-                        row["notes"] = "AMBIGUOUS_SAME_BAR_SL_TP"
+                        _append_note(row, "AMBIGUOUS_SAME_BAR_SL_TP")
                     elif hit_tp:
                         row["status"] = "HIT_TP"
-                        row["closed_date"] = today.isoformat()
+                        row["closed_date"] = bar_date
                         row["exit_price"] = str(tp)
                         row["realized_r"] = str(rr)
                     elif hit_sl:
                         row["status"] = "HIT_SL"
-                        row["closed_date"] = today.isoformat()
+                        row["closed_date"] = bar_date
                         row["exit_price"] = str(sl)
                         row["realized_r"] = "-1.0"
                 elif side == "SHORT":
@@ -187,18 +230,18 @@ def evaluate_open_rows(rows: list[dict[str, str]], latest_prices: dict[str, dict
                     hit_tp = low <= tp
                     if hit_sl and hit_tp:
                         row["status"] = "HIT_SL"
-                        row["closed_date"] = today.isoformat()
+                        row["closed_date"] = bar_date
                         row["exit_price"] = str(sl)
                         row["realized_r"] = "-1.0"
-                        row["notes"] = "AMBIGUOUS_SAME_BAR_SL_TP"
+                        _append_note(row, "AMBIGUOUS_SAME_BAR_SL_TP")
                     elif hit_tp:
                         row["status"] = "HIT_TP"
-                        row["closed_date"] = today.isoformat()
+                        row["closed_date"] = bar_date
                         row["exit_price"] = str(tp)
                         row["realized_r"] = str(rr)
                     elif hit_sl:
                         row["status"] = "HIT_SL"
-                        row["closed_date"] = today.isoformat()
+                        row["closed_date"] = bar_date
                         row["exit_price"] = str(sl)
                         row["realized_r"] = "-1.0"
 
@@ -246,11 +289,14 @@ def write_performance(rows: list[dict[str, str]]) -> None:
 def main() -> None:
     rows = load_journal()
     added = append_new_signals(rows)
-    latest_prices: dict[str, dict[str, float]] = {}  # Napojit na denní OHLC snapshot, až bude k dispozici
+    latest_prices = load_latest_ohlc()
     evaluate_open_rows(rows, latest_prices)
     save_journal(rows)
     write_performance(rows)
-    print(f"Journal aktualizován: +{added} nových signálů, celkem {len(rows)} záznamů.")
+    print(
+        f"Journal aktualizován: +{added} nových signálů, "
+        f"OHLC symbolů: {len(latest_prices)}, celkem {len(rows)} záznamů."
+    )
 
 
 if __name__ == "__main__":
