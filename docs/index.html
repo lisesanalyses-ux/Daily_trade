@@ -4,61 +4,381 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>Trade Plan Dashboard</title>
-  <link rel="stylesheet" href="style.css" />
+  <style>
+    :root {
+      --bg: #0c1118;
+      --surface: #141c27;
+      --surface-2: #1a2433;
+      --border: #273549;
+      --text: #e7eef7;
+      --muted: #93a4bc;
+      --accent: #38bdf8;
+      --ok: #22c55e;
+      --warn: #f59e0b;
+      --bad: #ef4444;
+      --value: #a855f7;
+    }
+
+    * { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      font-family: Inter, system-ui, -apple-system, Segoe UI, Roboto, Arial, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.45;
+    }
+
+    .container {
+      max-width: 1360px;
+      margin: 0 auto;
+      padding: 24px 20px 56px;
+    }
+
+    header {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: flex-end;
+      gap: 12px 20px;
+      border-bottom: 1px solid var(--border);
+      padding-bottom: 16px;
+      margin-bottom: 20px;
+    }
+
+    h1 {
+      margin: 0 0 6px;
+      font-size: 1.65rem;
+      letter-spacing: -0.02em;
+    }
+
+    .meta-line {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 14px;
+      color: var(--muted);
+      font-size: 0.9rem;
+    }
+
+    .risk-budget {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+      font-size: 0.88rem;
+      color: var(--muted);
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 8px 12px;
+    }
+
+    .basket-pill {
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      border-radius: 999px;
+      padding: 2px 9px;
+      font-size: 0.8rem;
+      color: var(--text);
+    }
+
+    .kpis {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+      gap: 12px;
+      margin-bottom: 18px;
+    }
+
+    .kpi {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 14px 16px;
+    }
+
+    .kpi-label {
+      display: block;
+      font-size: 0.8rem;
+      color: var(--muted);
+      margin-bottom: 4px;
+    }
+
+    .kpi-val {
+      font-size: 1.45rem;
+      font-weight: 700;
+    }
+
+    .toolbar {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+      margin-bottom: 20px;
+    }
+
+    .filters {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+
+    .filter-btn {
+      background: var(--surface);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 8px 14px;
+      font-size: 0.9rem;
+      cursor: pointer;
+    }
+
+    .filter-btn.is-active {
+      background: var(--accent);
+      color: #071019;
+      border-color: var(--accent);
+      font-weight: 600;
+    }
+
+    .perf-summary {
+      color: var(--muted);
+      font-size: 0.88rem;
+    }
+
+    h2 {
+      font-size: 1.15rem;
+      margin: 24px 0 12px;
+    }
+
+    .cards {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(310px, 1fr));
+      gap: 14px;
+    }
+
+    .signal-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .signal-card.is-filtered {
+      opacity: 0.82;
+      border-style: dashed;
+    }
+
+    .card-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 8px;
+    }
+
+    .card-head h3 {
+      margin: 0;
+      font-size: 1.15rem;
+    }
+
+    .card-badges {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      justify-content: flex-end;
+    }
+
+    .badge {
+      display: inline-block;
+      border-radius: 999px;
+      padding: 2px 9px;
+      font-size: 0.72rem;
+      font-weight: 700;
+      letter-spacing: 0.02em;
+      white-space: nowrap;
+    }
+
+    .badge-fresh { background: rgba(34, 197, 94, 0.16); color: #86efac; border: 1px solid rgba(34, 197, 94, 0.35); }
+    .badge-macro { background: rgba(245, 158, 11, 0.16); color: #fcd34d; border: 1px solid rgba(245, 158, 11, 0.35); }
+    .badge-stale { background: rgba(239, 68, 68, 0.16); color: #fca5a5; border: 1px solid rgba(239, 68, 68, 0.35); }
+    .badge-value { background: rgba(168, 85, 247, 0.18); color: #d8b4fe; border: 1px solid rgba(168, 85, 247, 0.4); }
+
+    .card-signal-line {
+      font-weight: 700;
+      color: var(--accent);
+      font-size: 0.95rem;
+    }
+
+    .card-levels {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 8px;
+      background: var(--surface-2);
+      border-radius: 10px;
+      padding: 10px;
+    }
+
+    .card-levels span {
+      display: block;
+      font-size: 0.72rem;
+      color: var(--muted);
+    }
+
+    .card-levels strong {
+      font-size: 0.9rem;
+    }
+
+    .card-metrics {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 8px;
+    }
+
+    .metric {
+      background: rgba(255, 255, 255, 0.02);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 6px 8px;
+    }
+
+    .metric-label {
+      display: block;
+      font-size: 0.72rem;
+      color: var(--muted);
+    }
+
+    .metric-val {
+      font-size: 0.92rem;
+    }
+
+    .card-when, .card-meta {
+      margin: 0;
+      font-size: 0.82rem;
+      color: var(--muted);
+    }
+
+    .table-wrap {
+      overflow-x: auto;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+    }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 0.86rem;
+      min-width: 1180px;
+    }
+
+    th, td {
+      padding: 10px 12px;
+      border-bottom: 1px solid var(--border);
+      text-align: left;
+      white-space: nowrap;
+    }
+
+    th {
+      background: var(--surface-2);
+      color: var(--muted);
+      font-weight: 600;
+      position: sticky;
+      top: 0;
+    }
+
+    tr.row-filtered td {
+      color: var(--muted);
+    }
+
+    footer {
+      margin-top: 32px;
+      padding-top: 14px;
+      border-top: 1px solid var(--border);
+      color: var(--muted);
+      font-size: 0.82rem;
+    }
+  </style>
 </head>
 <body>
-  <header class="dash-header">
-    <h1>Trade Plan Dashboard</h1>
-    <div class="meta">
-      <span>Aktualizováno: <strong id="updated-at">—</strong></span>
-      <span>Zdrojový log: <strong id="source-file">—</strong></span>
-      <span id="perf-summary"></span>
+  <div class="container">
+    <header>
+      <div>
+        <h1>Trade Plan Dashboard</h1>
+        <div class="meta-line">
+          <span>Aktualizováno: <strong id="updated-at">—</strong></span>
+          <span>Zdrojový log: <strong id="source-file">—</strong></span>
+        </div>
+      </div>
+      <div id="risk-budget" class="risk-budget">Rozpočet rizika: —</div>
+    </header>
+
+    <section class="kpis" aria-label="Klíčové metriky">
+      <div class="kpi">
+        <span class="kpi-label">Aktivní signály</span>
+        <strong id="kpi-active" class="kpi-val">—</strong>
+      </div>
+      <div class="kpi">
+        <span class="kpi-label">Podhodnocené (heuristika)</span>
+        <strong id="kpi-undervalued" class="kpi-val">—</strong>
+      </div>
+      <div class="kpi">
+        <span class="kpi-label">Celkem položek</span>
+        <strong id="kpi-total" class="kpi-val">—</strong>
+      </div>
+      <div class="kpi">
+        <span class="kpi-label">Filtry</span>
+        <strong id="kpi-filters" class="kpi-val">—</strong>
+      </div>
+    </section>
+
+    <div class="toolbar">
+      <div class="filters" role="group" aria-label="Filtr signálů">
+        <button type="button" class="filter-btn is-active" data-filter="all">Vše</button>
+        <button type="button" class="filter-btn" data-filter="signals">Jen signály</button>
+        <button type="button" class="filter-btn" data-filter="undervalued">Podhodnocené</button>
+      </div>
+      <div id="perf-summary" class="perf-summary"></div>
     </div>
-  </header>
 
-  <section class="kpis">
-    <div><span>Aktivní signály</span><strong id="kpi-active">0</strong></div>
-    <div><span>Podhodnocené (heuristika)</span><strong id="kpi-undervalued">0</strong></div>
-    <div><span>Celkem položek</span><strong id="kpi-total">0</strong></div>
-    <div><span>Filtry</span><strong id="kpi-filters">0</strong></div>
-  </section>
+    <section aria-label="Karty signálů">
+      <h2>Obchodní tipy &amp; signály</h2>
+      <div id="signals-cards" class="cards"></div>
+    </section>
 
-  <section class="filters">
-    <button type="button" data-filter="all" class="is-active">Vše</button>
-    <button type="button" data-filter="signals">Jen signály</button>
-    <button type="button" data-filter="undervalued">Podhodnocené</button>
-  </section>
+    <section aria-label="Přehledová tabulka">
+      <h2>Přehledová tabulka</h2>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Aktivum</th>
+              <th>Koš</th>
+              <th>Velikost R</th>
+              <th>Signál</th>
+              <th>Stav dat</th>
+              <th>Vstupní zóna</th>
+              <th>Kdy vstoupit</th>
+              <th>SL</th>
+              <th>TP</th>
+              <th>R:R</th>
+              <th>P/E</th>
+              <th>P/B</th>
+              <th>Sleva %</th>
+              <th>Skóre</th>
+              <th>Kvalita</th>
+            </tr>
+          </thead>
+          <tbody id="signals-table-body"></tbody>
+        </table>
+      </div>
+    </section>
 
-  <section>
-    <h2>Obchodní tipy &amp; signály</h2>
-    <div id="signals-cards" class="cards-grid"></div>
-  </section>
-
-  <section>
-    <h2>Přehledová tabulka</h2>
-    <div class="table-wrap">
-      <table>
-        <thead>
-          <tr>
-            <th>Aktivum</th>
-            <th>Signál</th>
-            <th>Stav dat</th>
-            <th>Vstupní zóna</th>
-            <th>Kdy vstoupit</th>
-            <th>SL</th>
-            <th>TP</th>
-            <th>R:R</th>
-            <th>P/E</th>
-            <th>P/B</th>
-            <th>Sleva %</th>
-            <th>Skóre</th>
-            <th>Kvalita</th>
-          </tr>
-        </thead>
-        <tbody id="signals-table-body"></tbody>
-      </table>
-    </div>
-  </section>
+    <footer>
+      Texty a vizuální prvky vznikly ve spolupráci s Gemini AI.
+    </footer>
+  </div>
 
   <script src="app.js"></script>
 </body>
