@@ -9,7 +9,7 @@
   }
 
   function getRegime(item) {
-    return String(item.regime ?? item.Kos ?? item.kos ?? "").trim().toUpperCase();
+    return String(item.status ?? item.regime ?? item.Kos ?? "").trim().toUpperCase();
   }
 
   function toNum(val) {
@@ -34,10 +34,14 @@
       .replaceAll('"', "&quot;");
   }
 
+  function isMacroFilter(item) {
+    const regime = getRegime(item);
+    return Boolean(item.is_macro_filter) || regime === "MACRO_FILTER" || item.side === "WAIT";
+  }
+
   function getSignalStatus(item) {
     const fresh = isFreshFlag(item);
-    const regime = getRegime(item);
-    const isMacro = Boolean(item.is_macro_filter) || regime === "MACRO_FILTER";
+    const macro = isMacroFilter(item);
 
     if (!fresh) {
       return {
@@ -50,29 +54,30 @@
       };
     }
 
-    if (isMacro) {
+    if (macro) {
       return {
         code: "MACRO_FILTER_FRESH",
         badgeText: "MAKRO FILTR · DATA ČERSTVÁ",
         badgeClass: "badge-macro",
-        signalText: "FILTR / NEOBCHODOVAT",
+        signalText: item.action || "FILTR / NEOBCHODOVAT",
         whenText: "Vynechat (makro filtr)",
         canTrade: false,
       };
     }
 
-    const side = String(item.side ?? item.Smer ?? "LONG").trim().toUpperCase();
+    const side = String(item.side ?? "LONG").trim().toUpperCase();
     return {
       code: "FRESH",
       badgeText: "ČERSTVÁ DATA",
       badgeClass: "badge-fresh",
-      signalText: `VSTUP ${side}`,
-      whenText: item.when_label || item.Kdy_vstoupit || "Dnes / nejbližší seance",
-      canTrade: true,
+      signalText: item.action || `VSTUP ${side}`,
+      whenText: item.entry_timing || item.when_label || "Dnes / nejbližší seance",
+      canTrade: item.opportunity !== false,
     };
   }
 
   function isUndervalued(item) {
+    if (typeof item.undervalued === "boolean") return item.undervalued;
     if (typeof item.is_undervalued === "boolean") return item.is_undervalued;
     const discount = toNum(item.discount_pct ?? item.Sleva_pct);
     const pe = toNum(item.pe ?? item.PE);
@@ -81,6 +86,9 @@
   }
 
   function getEntryZone(item) {
+    if (item.entry_zone && String(item.entry_zone).trim() !== "") {
+      return String(item.entry_zone).trim();
+    }
     const low = toNum(item.entry_low);
     const high = toNum(item.entry_high);
     if (low !== null && high !== null) return `${low} – ${high}`;
@@ -104,8 +112,8 @@
     const regime = getRegime(item) || "—";
     const symbol = escapeHtml(item.symbol ?? item.Aktivum ?? "UNKNOWN");
     const entry = escapeHtml(getEntryZone(item));
-    const sl = escapeHtml(fmtMetric(item.sl ?? item.SL ?? item.SL_long ?? item.SL_short));
-    const tp = escapeHtml(fmtMetric(item.tp ?? item.TP));
+    const sl = escapeHtml(fmtMetric(item.stop_loss ?? item.sl ?? item.SL_long));
+    const tp = escapeHtml(fmtMetric(item.take_profit ?? item.tp ?? item.SL_short));
     const valueTag = isUndervalued(item) ? `<span class="badge badge-value">VALUE</span>` : "";
 
     const metricsHtml = metrics
@@ -142,13 +150,13 @@
     const metricsMap = Object.fromEntries(getMetricsList(item).map((m) => [m.key, m.value]));
     const symbol = escapeHtml(item.symbol ?? item.Aktivum ?? "UNKNOWN");
     const entry = escapeHtml(getEntryZone(item));
-    const sl = escapeHtml(fmtMetric(item.sl ?? item.SL ?? item.SL_long ?? item.SL_short));
-    const tp = escapeHtml(fmtMetric(item.tp ?? item.TP));
+    const sl = escapeHtml(fmtMetric(item.stop_loss ?? item.sl ?? item.SL_long));
+    const tp = escapeHtml(fmtMetric(item.take_profit ?? item.tp ?? item.SL_short));
     const quality = status.canTrade
       ? isUndervalued(item)
-        ? "KVALITNÍ SETUP · VALUE"
-        : "KVALITNÍ SETUP"
-      : "FILTR";
+        ? `${item.quality || "KVALITNÍ SETUP"} · VALUE`
+        : (item.quality || "KVALITNÍ SETUP")
+      : (item.quality || "FILTR");
 
     return `
       <tr class="${status.canTrade ? "row-active" : "row-filtered"}">
@@ -186,10 +194,11 @@
       if (el) el.textContent = String(text);
     };
 
-    setText("updated-at", payload.generated_at || "—");
+    const updatedAt = payload.updated_at || payload.generated_at || "—";
+    setText("updated-at", updatedAt);
     setText("source-file", payload.source_file || "—");
-    setText("kpi-active", activeCount);
-    setText("kpi-undervalued", undervaluedCount);
+    setText("kpi-active", payload.opportunities_count ?? activeCount);
+    setText("kpi-undervalued", payload.undervalued_count ?? undervaluedCount);
     setText("kpi-total", items.length);
     setText("kpi-filters", `${macroCount} makro / ${staleCount} stale`);
   }
