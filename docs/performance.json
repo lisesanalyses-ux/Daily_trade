@@ -1,0 +1,23 @@
+{
+  "updated_at": "2026-12-25T18:41:51.954327+00:00",
+  "total_logged": 0,
+  "open_count": 0,
+  "expired_count": 0,
+  "closed_trades": 0,
+  "wins": 0,
+  "losses": 0,
+  "win_rate": null,
+  "expectancy_r": null,
+  "by_side": {
+    "LONG": {
+      "closed_trades": 0,
+      "wins": 0,
+      "win_rate": null
+    },
+    "SHORT": {
+      "closed_trades": 0,
+      "wins": 0,
+      "win_rate": null
+    }
+  }
+}
