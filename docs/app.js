@@ -2,6 +2,10 @@
   const DATA_URL = "data.json";
   const PERF_URL = "performance.json";
 
+  const UNDERVALUED_DISCOUNT_MIN = 15;
+  const UNDERVALUED_PE_MAX = 15;
+  const UNDERVALUED_PB_MAX = 2;
+
   function toNum(val) {
     if (val === null || val === undefined || val === "" || val === "—") return null;
     const n = Number(String(val).replace(",", ".").replace("%", "").trim());
@@ -27,6 +31,20 @@
     return status === "MACRO_FILTER" || item.side === "WAIT" || item.opportunity === false;
   }
 
+  function isUndervalued(item) {
+    if (typeof item.undervalued === "boolean") return item.undervalued;
+    if (typeof item.is_undervalued === "boolean") return item.is_undervalued;
+
+    const d = toNum(item.discount_pct);
+    const pe = toNum(item.pe);
+    const pb = toNum(item.pb);
+
+    const byDiscount = d !== null && d >= UNDERVALUED_DISCOUNT_MIN;
+    const byMultiples =
+      pe !== null && pb !== null && pe <= UNDERVALUED_PE_MAX && pb <= UNDERVALUED_PB_MAX;
+    return byDiscount || byMultiples;
+  }
+
   function getDataBadge(item) {
     if (item.fresh === false) {
       return { text: "NEČERSTVÁ DATA", cls: "badge-stale", when: "Vynechat (nečerstvá data)" };
@@ -41,16 +59,16 @@
     };
   }
 
-  function isUndervalued(item) {
-    if (typeof item.undervalued === "boolean") return item.undervalued;
-    const d = toNum(item.discount_pct);
-    return d !== null && d >= 15;
+  function renderValueBadge(item) {
+    if (!isUndervalued(item)) return "";
+    const title = esc(item.value_reason || "Splněna heuristika podhodnocení");
+    return `<span class="badge badge-value" title="${title}">VALUE</span>`;
   }
 
   function renderCard(item) {
     const macro = isMacro(item);
     const badge = getDataBadge(item);
-    const valueBadge = isUndervalued(item) ? `<span class="badge badge-value">VALUE</span>` : "";
+    const valueBadge = renderValueBadge(item);
 
     return `
       <article class="signal-card ${macro ? "is-filtered" : "is-active"}">
@@ -83,9 +101,10 @@
   function renderRow(item) {
     const macro = isMacro(item);
     const badge = getDataBadge(item);
+    const undervalued = isUndervalued(item);
     const quality = macro
       ? "FILTR"
-      : isUndervalued(item)
+      : undervalued
         ? `${item.quality || "KVALITNÍ SETUP"} · VALUE`
         : (item.quality || "KVALITNÍ SETUP");
 
@@ -129,8 +148,8 @@
 
     setText("updated-at", data.updated_at || "—");
     setText("source-file", data.source_file || "—");
-    setText("kpi-active", data.opportunities_count ?? activeCount);
-    setText("kpi-undervalued", data.undervalued_count ?? undervaluedCount);
+    setText("kpi-active", activeCount);
+    setText("kpi-undervalued", undervaluedCount);
     setText("kpi-total", signals.length);
     setText("kpi-filters", `${macroCount} makro / ${staleCount} stale`);
 
